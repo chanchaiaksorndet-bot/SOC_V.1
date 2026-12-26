@@ -1,0 +1,6 @@
+{
+  "name": "SMART SOC Card — Offshore SSHE Platform",
+  "description": "Offshore Drilling SSHE Safety Observation Card platform with multilingual AI OCR & translation, offline draft sync, human-in-the-loop review, report approval, and dual SSHE & AI performance dashboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

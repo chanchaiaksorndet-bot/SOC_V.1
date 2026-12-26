@@ -1,0 +1,24 @@
+# Dependencies & build outputs
+node_modules/
+build/
+dist/
+coverage/
+
+# OS & logs
+.DS_Store
+*.log
+
+# Environment variables & secrets (keep template only)
+.env*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*service-account*.json
+*secret*.json
+
+# Internal blueprints & confidential documents (excluded from repository)
+public/assets/aistudio/
+*.pdf

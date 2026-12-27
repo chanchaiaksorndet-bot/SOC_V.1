@@ -31,7 +31,7 @@ test('HS256 JWT signing verifies intact claims and rejects tampered or expired t
       email: 'napawan@rig-alpha.offshore.local',
       name: 'นภาวรรณ ศรีสุข',
       role: 'sshe_reviewer',
-      siteId: 'RIG-ALPHA',
+      siteId: 'MM-434',
       shift: 'Day',
     },
     3600,
@@ -42,7 +42,7 @@ test('HS256 JWT signing verifies intact claims and rejects tampered or expired t
   assert.ok(verified);
   assert.equal(verified.sub, 'usr-sshe-01');
   assert.equal(verified.role, 'sshe_reviewer');
-  assert.equal(verified.siteId, 'RIG-ALPHA');
+  assert.equal(verified.siteId, 'MM-434');
 
   // Tampering payload invalidates signature
   const [h, , s] = token.split('.');
@@ -59,7 +59,7 @@ test('HS256 JWT signing verifies intact claims and rejects tampered or expired t
       email: 'napawan@rig-alpha.offshore.local',
       name: 'นภาวรรณ',
       role: 'sshe_reviewer',
-      siteId: 'RIG-ALPHA',
+      siteId: 'MM-434',
       shift: 'Day',
     },
     -5,
@@ -83,14 +83,14 @@ test('Cookie parser extracts HttpOnly session token safely', () => {
 });
 
 test('Private File RBAC enforces Blueprint Page 3 privacy & site scope', () => {
-  const alphaFile = { siteId: 'RIG-ALPHA', uploaderId: 'usr-crew-01' };
+  const alphaFile = { siteId: 'MM-434', uploaderId: 'usr-crew-01' };
   const bravoFile = { siteId: 'RIG-BRAVO', uploaderId: 'usr-crew-bravo' };
 
-  const crewOwn: ActorContext = { id: 'usr-crew-01', name: 'Crew 1', role: 'crew', siteId: 'RIG-ALPHA', authenticated: true };
-  const crewOther: ActorContext = { id: 'usr-crew-02', name: 'Crew 2', role: 'crew', siteId: 'RIG-ALPHA', authenticated: true };
-  const ssheAlpha: ActorContext = { id: 'usr-sshe-01', name: 'SSHE', role: 'sshe_reviewer', siteId: 'RIG-ALPHA', authenticated: true };
+  const crewOwn: ActorContext = { id: 'usr-crew-01', name: 'Crew 1', role: 'crew', siteId: 'MM-434', authenticated: true };
+  const crewOther: ActorContext = { id: 'usr-crew-02', name: 'Crew 2', role: 'crew', siteId: 'MM-434', authenticated: true };
+  const ssheAlpha: ActorContext = { id: 'usr-sshe-01', name: 'SSHE', role: 'sshe_reviewer', siteId: 'MM-434', authenticated: true };
   const exec: ActorContext = { id: 'usr-exec-01', name: 'OIM', role: 'executive', siteId: 'ALL', authenticated: true };
-  const itAdmin: ActorContext = { id: 'usr-it-01', name: 'IT', role: 'it_settings', siteId: 'RIG-ALPHA', authenticated: true };
+  const itAdmin: ActorContext = { id: 'usr-it-01', name: 'IT', role: 'it_settings', siteId: 'MM-434', authenticated: true };
 
   assert.equal(assertFileAccess(crewOwn, alphaFile).allowed, true);
   assert.equal(assertFileAccess(crewOther, alphaFile).allowed, false);

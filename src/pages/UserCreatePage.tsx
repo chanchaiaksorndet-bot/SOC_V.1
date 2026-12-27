@@ -56,7 +56,7 @@ export default function UserCreatePage() {
     setRoute,
   } = useSocStore();
 
-  const userSiteId = activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId;
+  const userSiteId = activeUser.siteId === 'ALL' ? 'MM-434' : activeUser.siteId;
   const siteLocations = useMemo(
     () => locations.filter((l) => l.siteId === userSiteId),
     [locations, userSiteId]

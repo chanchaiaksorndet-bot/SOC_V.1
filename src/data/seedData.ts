@@ -18,8 +18,8 @@ export const DEMO_USERS: DemoUser[] = [
     name: 'สมชาย ใจดี (Roustabout)',
     role: 'crew',
     roleLabelTh: 'พนักงานหน้างาน',
-    siteId: 'RIG-ALPHA',
-    siteLabel: 'Rig Alpha',
+    siteId: 'MM-434',
+    siteLabel: 'MM-434',
     shift: 'Night',
   },
   {
@@ -27,8 +27,8 @@ export const DEMO_USERS: DemoUser[] = [
     name: 'Chanchai Aksorndet HSE Team Lead',
     role: 'sshe_reviewer',
     roleLabelTh: 'ผู้ตรวจ SSHE',
-    siteId: 'RIG-ALPHA',
-    siteLabel: 'Rig Alpha',
+    siteId: 'MM-434',
+    siteLabel: 'MM-434',
     shift: 'Day',
   },
   {
@@ -36,8 +36,8 @@ export const DEMO_USERS: DemoUser[] = [
     name: 'วิชัย พิทักษ์กิจ (SSHE Lead / Admin)',
     role: 'sshe_admin',
     roleLabelTh: 'ผู้ดูแลรายงาน SSHE',
-    siteId: 'RIG-ALPHA',
-    siteLabel: 'Rig Alpha',
+    siteId: 'MM-434',
+    siteLabel: 'MM-434',
     shift: 'Day',
   },
   {
@@ -46,7 +46,7 @@ export const DEMO_USERS: DemoUser[] = [
     role: 'executive',
     roleLabelTh: 'ผู้บริหารแท่น (OIM)',
     siteId: 'ALL',
-    siteLabel: 'ทุกแท่น (Rig Alpha & Bravo)',
+    siteLabel: 'ทุกแท่น (MM-434 & Bravo)',
     shift: 'Day',
   },
   {
@@ -54,8 +54,8 @@ export const DEMO_USERS: DemoUser[] = [
     name: 'กิตติภพ วงศ์วัฒน์ (IT Access Admin)',
     role: 'it_settings',
     roleLabelTh: 'ผู้ดูแลบัญชี (Settings เท่านั้น)',
-    siteId: 'RIG-ALPHA',
-    siteLabel: 'Rig Alpha',
+    siteId: 'MM-434',
+    siteLabel: 'MM-434',
     shift: 'Day',
   },
   {
@@ -70,19 +70,19 @@ export const DEMO_USERS: DemoUser[] = [
 ];
 
 export const INITIAL_LOCATIONS: LocationNode[] = [
-  // Rig Alpha — Rig
-  { id: 'LOC-A-DR01', siteId: 'RIG-ALPHA', zoneGroup: 'Rig', subAreaTh: 'ชั้นแท่นขุดเจาะ (Drill Floor)', subAreaEn: 'Drill Floor', subAreaMs: 'Lantai Gerudi', code: 'DR-01' },
-  { id: 'LOC-A-DR02', siteId: 'RIG-ALPHA', zoneGroup: 'Rig', subAreaTh: 'หอขุดเจาะ (Derrick / Monkey Board)', subAreaEn: 'Derrick / Monkey Board', subAreaMs: 'Menara Derrick', code: 'DR-02' },
-  { id: 'LOC-A-PD01', siteId: 'RIG-ALPHA', zoneGroup: 'Rig', subAreaTh: 'ลานวางท่อ (Pipe Deck)', subAreaEn: 'Pipe Deck', subAreaMs: 'Dek Paip', code: 'PD-01' },
-  { id: 'LOC-A-MP01', siteId: 'RIG-ALPHA', zoneGroup: 'Rig', subAreaTh: 'ห้องปั๊มโคลน (Mud Pump Room)', subAreaEn: 'Mud Pump Room', subAreaMs: 'Bilik Pam Lumpur', code: 'MP-01' },
-  { id: 'LOC-A-LQ01', siteId: 'RIG-ALPHA', zoneGroup: 'Rig', subAreaTh: 'โซนที่พัก (Living Quarters)', subAreaEn: 'Living Quarters', subAreaMs: 'Kuarters Penginapan', code: 'LQ-01' },
-  // Rig Alpha — รอบแท่น
-  { id: 'LOC-A-HD01', siteId: 'RIG-ALPHA', zoneGroup: 'รอบแท่น', subAreaTh: 'ลานจอดเฮลิคอปเตอร์ (Helideck)', subAreaEn: 'Helideck', subAreaMs: 'Helidek', code: 'HD-01' },
-  { id: 'LOC-A-LB01', siteId: 'RIG-ALPHA', zoneGroup: 'รอบแท่น', subAreaTh: 'จุดเรือชูชีพ (Lifeboat Station)', subAreaEn: 'Lifeboat Station', subAreaMs: 'Stesen Bot Penyelamat', code: 'LB-01' },
-  { id: 'LOC-A-CR01', siteId: 'RIG-ALPHA', zoneGroup: 'รอบแท่น', subAreaTh: 'ฐานเครนฝั่งตะวันออก (East Crane Pedestal)', subAreaEn: 'East Crane Pedestal', subAreaMs: 'Kren Timur', code: 'CR-01' },
-  // Rig Alpha — Supply Vessel
-  { id: 'LOC-A-SV01', siteId: 'RIG-ALPHA', zoneGroup: 'Supply Vessel', subAreaTh: 'ดาดฟ้าท้ายเรือ (Aft Cargo Deck)', subAreaEn: 'Aft Cargo Deck', subAreaMs: 'Dek Kargo Belakang', code: 'SV-01' },
-  { id: 'LOC-A-SV02', siteId: 'RIG-ALPHA', zoneGroup: 'Supply Vessel', subAreaTh: 'จุดถ่ายโอนสายยาง (Bulk Hose Transfer)', subAreaEn: 'Bulk Hose Transfer', subAreaMs: 'Pemindahan Hos Pukal', code: 'SV-02' },
+  // MM-434 — Rig
+  { id: 'LOC-A-DR01', siteId: 'MM-434', zoneGroup: 'Rig', subAreaTh: 'ชั้นแท่นขุดเจาะ (Drill Floor)', subAreaEn: 'Drill Floor', subAreaMs: 'Lantai Gerudi', code: 'DR-01' },
+  { id: 'LOC-A-DR02', siteId: 'MM-434', zoneGroup: 'Rig', subAreaTh: 'หอขุดเจาะ (Derrick / Monkey Board)', subAreaEn: 'Derrick / Monkey Board', subAreaMs: 'Menara Derrick', code: 'DR-02' },
+  { id: 'LOC-A-PD01', siteId: 'MM-434', zoneGroup: 'Rig', subAreaTh: 'ลานวางท่อ (Pipe Deck)', subAreaEn: 'Pipe Deck', subAreaMs: 'Dek Paip', code: 'PD-01' },
+  { id: 'LOC-A-MP01', siteId: 'MM-434', zoneGroup: 'Rig', subAreaTh: 'ห้องปั๊มโคลน (Mud Pump Room)', subAreaEn: 'Mud Pump Room', subAreaMs: 'Bilik Pam Lumpur', code: 'MP-01' },
+  { id: 'LOC-A-LQ01', siteId: 'MM-434', zoneGroup: 'Rig', subAreaTh: 'โซนที่พัก (Living Quarters)', subAreaEn: 'Living Quarters', subAreaMs: 'Kuarters Penginapan', code: 'LQ-01' },
+  // MM-434 — รอบแท่น
+  { id: 'LOC-A-HD01', siteId: 'MM-434', zoneGroup: 'รอบแท่น', subAreaTh: 'ลานจอดเฮลิคอปเตอร์ (Helideck)', subAreaEn: 'Helideck', subAreaMs: 'Helidek', code: 'HD-01' },
+  { id: 'LOC-A-LB01', siteId: 'MM-434', zoneGroup: 'รอบแท่น', subAreaTh: 'จุดเรือชูชีพ (Lifeboat Station)', subAreaEn: 'Lifeboat Station', subAreaMs: 'Stesen Bot Penyelamat', code: 'LB-01' },
+  { id: 'LOC-A-CR01', siteId: 'MM-434', zoneGroup: 'รอบแท่น', subAreaTh: 'ฐานเครนฝั่งตะวันออก (East Crane Pedestal)', subAreaEn: 'East Crane Pedestal', subAreaMs: 'Kren Timur', code: 'CR-01' },
+  // MM-434 — Supply Vessel
+  { id: 'LOC-A-SV01', siteId: 'MM-434', zoneGroup: 'Supply Vessel', subAreaTh: 'ดาดฟ้าท้ายเรือ (Aft Cargo Deck)', subAreaEn: 'Aft Cargo Deck', subAreaMs: 'Dek Kargo Belakang', code: 'SV-01' },
+  { id: 'LOC-A-SV02', siteId: 'MM-434', zoneGroup: 'Supply Vessel', subAreaTh: 'จุดถ่ายโอนสายยาง (Bulk Hose Transfer)', subAreaEn: 'Bulk Hose Transfer', subAreaMs: 'Pemindahan Hos Pukal', code: 'SV-02' },
   // Rig Bravo (for T04 cross-site isolation)
   { id: 'LOC-B-DR01', siteId: 'RIG-BRAVO', zoneGroup: 'Rig', subAreaTh: 'ชั้นแท่นขุดเจาะ Bravo', subAreaEn: 'Bravo Drill Floor', subAreaMs: 'Lantai Gerudi Bravo', code: 'BR-01' },
 ];
@@ -99,9 +99,9 @@ export const INITIAL_GLOSSARY: GlossaryEntry[] = [
 ];
 
 export const INITIAL_RECIPIENTS: RecipientContact[] = [
-  { id: 'rec-1', name: 'OIM — Rig Alpha', role: 'Offshore Installation Manager', email: 'oim.rigalpha@offshore-ops.example', site_id: 'RIG-ALPHA', cadences: ['Daily', 'Weekly', 'Monthly'] },
-  { id: 'rec-2', name: 'SSHE Team Rig Alpha', role: 'Onboard SSHE Advisors', email: 'sshe.rigalpha@offshore-ops.example', site_id: 'RIG-ALPHA', cadences: ['Daily', 'Weekly', 'Monthly'] },
-  { id: 'rec-3', name: 'Drilling Superintendent (Onshore)', role: 'Operations Support', email: 'drilling.supt@offshore-ops.example', site_id: 'RIG-ALPHA', cadences: ['Weekly', 'Monthly'] },
+  { id: 'rec-1', name: 'OIM — MM-434', role: 'Offshore Installation Manager', email: 'oim.rigalpha@offshore-ops.example', site_id: 'MM-434', cadences: ['Daily', 'Weekly', 'Monthly'] },
+  { id: 'rec-2', name: 'SSHE Team MM-434', role: 'Onboard SSHE Advisors', email: 'sshe.rigalpha@offshore-ops.example', site_id: 'MM-434', cadences: ['Daily', 'Weekly', 'Monthly'] },
+  { id: 'rec-3', name: 'Drilling Superintendent (Onshore)', role: 'Operations Support', email: 'drilling.supt@offshore-ops.example', site_id: 'MM-434', cadences: ['Weekly', 'Monthly'] },
   { id: 'rec-4', name: 'Corporate SSHE Director', role: 'Executive Governance', email: 'corp.sshe@offshore-ops.example', site_id: 'ALL', cadences: ['Monthly'] },
 ];
 
@@ -863,7 +863,7 @@ export function buildInitialCards(): SOCCard[] {
     return {
       soc_id: socId,
       client_id: `cli-seed-${String(s.idNum).padStart(4, '0')}`,
-      site_id: s.siteId || 'RIG-ALPHA',
+      site_id: s.siteId || 'MM-434',
       location_id: s.locId,
       shift: s.shift,
       report_date: reportDate,
@@ -926,7 +926,7 @@ export const INITIAL_ACTIONS: ActionItem[] = [
     action_id: 'ACT-2612-001',
     soc_id: 'SOC-2612-0001',
     description: 'เปลี่ยนสลิงยกของเส้นใหม่และตรวจรับรองรหัสสีประจำไตรมาส (Pipe Deck ฝั่งตะวันออก)',
-    owner: 'Deck Foreman (Rig Alpha)',
+    owner: 'Deck Foreman (MM-434)',
     due_date: '2026-12-27',
     status: 'Open',
   },
@@ -1013,7 +1013,7 @@ export function buildInitialReports(): ReportPackage[] {
     {
       report_id: 'RPT-2612-D01',
       cadence: 'Daily',
-      site_id: 'RIG-ALPHA',
+      site_id: 'MM-434',
       period_label: dailyParams.period_label,
       report_version: 1,
       included_soc_ids: dailyParams.included_soc_ids,
@@ -1025,7 +1025,7 @@ export function buildInitialReports(): ReportPackage[] {
     {
       report_id: 'RPT-2612-W52',
       cadence: 'Weekly',
-      site_id: 'RIG-ALPHA',
+      site_id: 'MM-434',
       period_label: weeklyParams.period_label,
       report_version: 2,
       included_soc_ids: weeklyParams.included_soc_ids,

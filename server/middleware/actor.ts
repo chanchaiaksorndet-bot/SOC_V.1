@@ -11,7 +11,7 @@ export interface ActorContext {
   name: string;
   email?: string;
   role: UserRole;
-  siteId: string; // 'RIG-ALPHA' | 'RIG-BRAVO' | 'ALL'
+  siteId: string; // 'MM-434' | 'RIG-BRAVO' | 'ALL'
   shift?: ShiftCode;
   authenticated: boolean;
 }
@@ -58,7 +58,7 @@ export function resolveActor(req: Request): ActorContext {
     decodedName = rawName;
   }
   const name = decodedName.slice(0, 120);
-  const siteId = String(req.headers['x-actor-site'] || 'RIG-ALPHA').trim().toUpperCase().slice(0, 40);
+  const siteId = String(req.headers['x-actor-site'] || 'MM-434').trim().toUpperCase().slice(0, 40);
 
   return { id, name, role, siteId, authenticated: false };
 }

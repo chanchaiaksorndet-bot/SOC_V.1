@@ -68,7 +68,7 @@ function mapUserPublic(row: typeof users.$inferSelect) {
     role,
     roleLabelTh: ROLE_LABELS_TH[role] || role,
     siteId: row.siteId,
-    siteLabel: row.siteId === 'ALL' ? 'ทุกแท่น (Rig Alpha & Bravo)' : row.siteId,
+    siteLabel: row.siteId === 'ALL' ? 'ทุกแท่น (MM-434 & Bravo)' : row.siteId,
     shift: row.shift as ShiftCode,
     isActive: row.isActive,
     lastLoginAt: row.lastLoginAt?.toISOString(),

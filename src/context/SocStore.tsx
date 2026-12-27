@@ -381,7 +381,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   };
 
   const submitCard: SocContextValue['submitCard'] = async (payload) => {
-    const siteId = activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId;
+    const siteId = activeUser.siteId === 'ALL' ? 'MM-434' : activeUser.siteId;
 
     // Offline guard (Blueprint Page 6 & T03 — real browser offline OR simulated offline)
     if (isOfflineSimulated || isDeviceOffline) {
@@ -1091,7 +1091,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     const pkg: ReportPackage = {
       report_id: id,
       cadence,
-      site_id: activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId,
+      site_id: activeUser.siteId === 'ALL' ? 'MM-434' : activeUser.siteId,
       period_label: periodLabel,
       report_version: 1,
       included_soc_ids: socIds,

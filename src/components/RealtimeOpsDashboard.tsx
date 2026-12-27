@@ -384,8 +384,8 @@ export default function RealtimeOpsDashboard({
   const { uiLang } = useUiLanguage();
   const L = LABELS[uiLang];
 
-  const [siteFilter, setSiteFilter] = useState<'ALL' | 'RIG-ALPHA' | 'RIG-BRAVO'>(
-    activeUser.siteId === 'RIG-ALPHA' || activeUser.siteId === 'RIG-BRAVO' ? activeUser.siteId : 'ALL'
+  const [siteFilter, setSiteFilter] = useState<'ALL' | 'MM-434' | 'RIG-BRAVO'>(
+    activeUser.siteId === 'MM-434' || activeUser.siteId === 'RIG-BRAVO' ? activeUser.siteId : 'ALL'
   );
   const [intervalSec, setIntervalSec] = useState<0 | 5 | 10 | 30>(10);
   const [data, setData] = useState<RealtimePayload | null>(null);
@@ -411,7 +411,7 @@ export default function RealtimeOpsDashboard({
   const [crudNotice, setCrudNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [ptwForm, setPtwForm] = useState({
     permit_type: 'Hot Work',
-    site_id: 'RIG-ALPHA',
+    site_id: 'MM-434',
     location_id: 'LOC-A-PD01',
     shift: 'Day',
     work_description: '',
@@ -420,13 +420,13 @@ export default function RealtimeOpsDashboard({
     isolation_loto: 'Required & Verified',
   });
   const [auditForm, setAuditForm] = useState({
-    site_id: 'RIG-ALPHA',
+    site_id: 'MM-434',
     area_zone: 'Pipe Deck',
     audit_type: 'DROPS Inspection',
     finding_type: 'Observation',
     risk_rating: 'Medium',
     finding_description: '',
-    action_owner: 'Deck Foreman (Rig Alpha)',
+    action_owner: 'Deck Foreman (MM-434)',
   });
 
   const canManageOps = activeUser.role === 'sshe_reviewer' || activeUser.role === 'sshe_admin';
@@ -976,14 +976,14 @@ export default function RealtimeOpsDashboard({
           {activeUser.siteId === 'ALL' && (
             <select
               value={siteFilter}
-              onChange={(e) => setSiteFilter(e.target.value as 'ALL' | 'RIG-ALPHA' | 'RIG-BRAVO')}
+              onChange={(e) => setSiteFilter(e.target.value as 'ALL' | 'MM-434' | 'RIG-BRAVO')}
               className="rounded-md bg-white/10 border border-white/15 px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400"
             >
               <option value="ALL" className="text-slate-900">
                 {L.allSites}
               </option>
-              <option value="RIG-ALPHA" className="text-slate-900">
-                RIG-ALPHA
+              <option value="MM-434" className="text-slate-900">
+                MM-434
               </option>
               <option value="RIG-BRAVO" className="text-slate-900">
                 RIG-BRAVO
@@ -2286,7 +2286,7 @@ export default function RealtimeOpsDashboard({
                       onChange={(e) => setPtwForm((f) => ({ ...f, site_id: e.target.value }))}
                       className="w-full rounded-md border border-slate-300 px-2.5 py-2"
                     >
-                      <option value="RIG-ALPHA">RIG-ALPHA</option>
+                      <option value="MM-434">MM-434</option>
                       <option value="RIG-BRAVO">RIG-BRAVO</option>
                     </select>
                   </div>

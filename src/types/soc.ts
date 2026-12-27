@@ -49,7 +49,7 @@ export interface DemoUser {
   name: string;
   role: UserRole;
   roleLabelTh: string;
-  siteId: string; // 'RIG-ALPHA' | 'RIG-BRAVO' | 'ALL'
+  siteId: string; // 'MM-434' | 'RIG-BRAVO' | 'ALL'
   siteLabel: string;
   shift: ShiftCode;
 }

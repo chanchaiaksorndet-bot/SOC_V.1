@@ -94,7 +94,7 @@ export function createReportsRouter(): Router {
     const db = getDb();
     const yymm = new Date().toISOString().slice(2, 7).replace('-', '');
     const reportId = `RPT-${yymm}-${parsed.data.cadence[0]}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const siteId = actor.siteId === 'ALL' ? 'MM-434' : actor.siteId;
 
     const [created] = await db
       .insert(reportPackages)

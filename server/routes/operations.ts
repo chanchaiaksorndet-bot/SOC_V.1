@@ -11,7 +11,7 @@ import { canReviewCards, resolveActor } from '../middleware/actor.ts';
 export const createPtwSchema = z.object({
   issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   shift: z.enum(['Day', 'Night']).default('Day'),
-  site_id: z.string().trim().min(2).max(40).default('RIG-ALPHA'),
+  site_id: z.string().trim().min(2).max(40).default('MM-434'),
   location_id: z.string().trim().min(2).max(40).default('LOC-A-PD01'),
   permit_type: z.enum([
     'Cold Work',
@@ -41,7 +41,7 @@ export const patchPtwSchema = z.object({
 
 export const createAuditSchema = z.object({
   audit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  site_id: z.string().trim().min(2).max(40).default('RIG-ALPHA'),
+  site_id: z.string().trim().min(2).max(40).default('MM-434'),
   area_zone: z.string().trim().min(2).max(120),
   audit_type: z.string().trim().min(2).max(120),
   checklist_ref: z.string().trim().min(2).max(60).optional(),

@@ -210,7 +210,7 @@ export const users = pgTable(
     email: text('email').notNull(),
     name: text('name').notNull(),
     role: text('role').notNull(), // 'crew' | 'sshe_reviewer' | 'sshe_admin' | 'executive' | 'it_settings'
-    siteId: text('site_id').notNull(), // 'RIG-ALPHA' | 'RIG-BRAVO' | 'ALL'
+    siteId: text('site_id').notNull(), // 'MM-434' | 'RIG-BRAVO' | 'ALL'
     shift: text('shift').notNull().default('Day'), // 'Day' | 'Night'
     passwordHash: text('password_hash').notNull(),
     isActive: boolean('is_active').notNull().default(true),
@@ -249,7 +249,7 @@ export const backgroundJobs = pgTable(
     dedupeKey: text('dedupe_key'),
     jobType: text('job_type').notNull(), // 'ocr_card' | 'translate_card' | 'sheets_sync' | 'report_dispatch'
     socId: text('soc_id'),
-    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    siteId: text('site_id').notNull().default('MM-434'),
     status: text('status').notNull().default('queued'), // 'queued' | 'processing' | 'completed' | 'failed' | 'dead_letter'
     priority: integer('priority').notNull().default(0),
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
@@ -278,7 +278,7 @@ export const ptwPermits = pgTable(
     ptwNo: text('ptw_no').primaryKey(),
     issueDate: text('issue_date').notNull(), // YYYY-MM-DD
     shift: text('shift').notNull().default('Day'),
-    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    siteId: text('site_id').notNull().default('MM-434'),
     locationId: text('location_id').notNull().default('LOC-A-PD01'),
     permitType: text('permit_type').notNull(),
     workDescription: text('work_description').notNull(),
@@ -302,7 +302,7 @@ export const auditFindings = pgTable(
   {
     auditId: text('audit_id').primaryKey(),
     auditDate: text('audit_date').notNull(), // YYYY-MM-DD
-    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    siteId: text('site_id').notNull().default('MM-434'),
     areaZone: text('area_zone').notNull(),
     auditType: text('audit_type').notNull(),
     checklistRef: text('checklist_ref').notNull(),

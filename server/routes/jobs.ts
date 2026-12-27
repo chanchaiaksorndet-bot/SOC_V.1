@@ -96,7 +96,7 @@ export function createJobsRouter(): Router {
       return res.status(400).json({ error: 'ข้อมูลคิวงานไม่ถูกต้อง', details: parsed.error.flatten().fieldErrors });
     }
 
-    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const siteId = actor.siteId === 'ALL' ? 'MM-434' : actor.siteId;
     const { job, deduplicated } = await enqueueJob({
       jobType: parsed.data.job_type as BackgroundJobType,
       socId: parsed.data.soc_id,
@@ -338,7 +338,7 @@ export function createTelemetryRouter(): Router {
     const effectiveSite =
       actor.siteId !== 'ALL'
         ? actor.siteId
-        : requestedSite === 'RIG-ALPHA' || requestedSite === 'RIG-BRAVO'
+        : requestedSite === 'MM-434' || requestedSite === 'RIG-BRAVO'
         ? requestedSite
         : 'ALL';
     const requestedShift = String(req.query.shift || 'ALL').trim();

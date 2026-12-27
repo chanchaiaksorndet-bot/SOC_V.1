@@ -64,7 +64,7 @@ export function createFilesRouter(): Router {
       return res.status(413).json({ error: 'ขนาดไฟล์ต้องมากกว่า 0 และไม่เกิน 10 MB' });
     }
 
-    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const siteId = actor.siteId === 'ALL' ? 'MM-434' : actor.siteId;
     const stored = await storePrivateFile({ siteId, mimeType, buffer });
 
     const db = getDb();

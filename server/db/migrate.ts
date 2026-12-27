@@ -88,7 +88,7 @@ export async function ensureDatabaseReady(): Promise<void> {
         ptw_no text PRIMARY KEY,
         issue_date text NOT NULL,
         shift text NOT NULL DEFAULT 'Day',
-        site_id text NOT NULL DEFAULT 'RIG-ALPHA',
+        site_id text NOT NULL DEFAULT 'MM-434',
         location_id text NOT NULL DEFAULT 'LOC-A-PD01',
         permit_type text NOT NULL,
         work_description text NOT NULL,
@@ -105,7 +105,7 @@ export async function ensureDatabaseReady(): Promise<void> {
       CREATE TABLE IF NOT EXISTS audit_findings (
         audit_id text PRIMARY KEY,
         audit_date text NOT NULL,
-        site_id text NOT NULL DEFAULT 'RIG-ALPHA',
+        site_id text NOT NULL DEFAULT 'MM-434',
         area_zone text NOT NULL,
         audit_type text NOT NULL,
         checklist_ref text NOT NULL,
@@ -155,7 +155,7 @@ export async function ensureDatabaseReady(): Promise<void> {
               ptwNo: r.PTW_No,
               issueDate: r.Issue_Date || '2026-12-26',
               shift: r.Shift || 'Day',
-              siteId: r.Site_ID || 'RIG-ALPHA',
+              siteId: r.Site_ID || 'MM-434',
               locationId: r.Location_ID || 'LOC-A-PD01',
               permitType: r.Permit_Type || 'Cold Work',
               workDescription: r.Work_Description || '',
@@ -175,7 +175,7 @@ export async function ensureDatabaseReady(): Promise<void> {
             snap.audit_list.map((r) => ({
               auditId: r.Audit_ID,
               auditDate: r.Audit_Date || '2026-12-26',
-              siteId: r.Site_ID || 'RIG-ALPHA',
+              siteId: r.Site_ID || 'MM-434',
               areaZone: r.Area_Zone || 'Pipe Deck',
               auditType: r.Audit_Type || 'Housekeeping & Walkdown',
               checklistRef: r.Checklist_Ref || 'CHK-01',
@@ -183,7 +183,7 @@ export async function ensureDatabaseReady(): Promise<void> {
               findingDescription: r.Finding_Description || '',
               riskRating: r.Risk_Rating || 'Medium',
               auditor: r.Auditor || 'Chanchai Aksorndet HSE Team Lead',
-              actionOwner: r.Action_Owner || 'Deck Foreman (Rig Alpha)',
+              actionOwner: r.Action_Owner || 'Deck Foreman (MM-434)',
               status: r.Status || 'Open',
             }))
           )
@@ -192,6 +192,25 @@ export async function ensureDatabaseReady(): Promise<void> {
     } catch (err) {
       console.warn('PTW/Audit initial seed warning:', err);
     }
+  }
+
+  // Sync renamed primary rig ID & labels (RIG-ALPHA / Rig Alpha -> MM-434) idempotently on existing DBs
+  const legacyRigCheck = await db.execute(
+    sql`SELECT 1 FROM locations WHERE site_id = 'RIG-ALPHA' LIMIT 1`
+  );
+  if (legacyRigCheck.rows.length > 0) {
+    await Promise.all([
+      db.execute(sql`UPDATE users SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE locations SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE recipients SET site_id = 'MM-434', name = REPLACE(name, 'Rig Alpha', 'MM-434') WHERE site_id = 'RIG-ALPHA' OR name LIKE '%Rig Alpha%'`),
+      db.execute(sql`UPDATE soc_cards SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE action_items SET owner = REPLACE(owner, 'Rig Alpha', 'MM-434') WHERE owner LIKE '%Rig Alpha%'`),
+      db.execute(sql`UPDATE report_packages SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE soc_files SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE background_jobs SET site_id = 'MM-434' WHERE site_id = 'RIG-ALPHA'`),
+      db.execute(sql`UPDATE ptw_permits SET site_id = 'MM-434', area_authority = REPLACE(area_authority, 'Rig Alpha', 'MM-434') WHERE site_id = 'RIG-ALPHA' OR area_authority LIKE '%Rig Alpha%'`),
+      db.execute(sql`UPDATE audit_findings SET site_id = 'MM-434', auditor = REPLACE(auditor, 'Rig Alpha', 'MM-434'), action_owner = REPLACE(action_owner, 'Rig Alpha', 'MM-434') WHERE site_id = 'RIG-ALPHA' OR auditor LIKE '%Rig Alpha%' OR action_owner LIKE '%Rig Alpha%'`),
+    ]);
   }
 
   // Sync updated SSHE Officer display name only if legacy names still exist (avoids 4 table scans per restart)

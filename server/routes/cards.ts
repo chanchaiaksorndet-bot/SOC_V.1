@@ -219,7 +219,7 @@ export function createCardsRouter(): Router {
     const yymm = reportDate.slice(2, 4) + reportDate.slice(5, 7);
     const shortRand = crypto.randomBytes(2).toString('hex').toUpperCase();
     const socId = `SOC-${yymm}-${shortRand}`;
-    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const siteId = actor.siteId === 'ALL' ? 'MM-434' : actor.siteId;
     const rawText = body.raw_text.trim();
     const negations = detectNegationTerms(rawText);
 

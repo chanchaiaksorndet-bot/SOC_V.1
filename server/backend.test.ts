@@ -11,7 +11,7 @@ import { computeServerReportHash, mapCardToDto } from './lib/mappers.ts';
 import { createActionSchema, createCardSchema, reviewCardSchema } from './routes/cards.ts';
 import type { DbSocCard } from './db/schema.ts';
 
-const rigAlphaCard = { siteId: 'RIG-ALPHA', authorId: 'usr-crew-01' };
+const rigAlphaCard = { siteId: 'MM-434', authorId: 'usr-crew-01' };
 const rigBravoCard = { siteId: 'RIG-BRAVO', authorId: 'usr-crew-bravo' };
 
 test('T04 RBAC: IT Settings Admin is blocked from reading any SOC card (Separation of Duties)', () => {
@@ -19,7 +19,7 @@ test('T04 RBAC: IT Settings Admin is blocked from reading any SOC card (Separati
     id: 'usr-it-01',
     name: 'IT Admin',
     role: 'it_settings',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     authenticated: true,
   };
   const decision = assertCardAccess(itAdmin, rigAlphaCard);
@@ -33,11 +33,11 @@ test('T04 RBAC/IDOR: Crew can read own card only, and cannot access other crew o
     id: 'usr-crew-01',
     name: 'Crew Alpha',
     role: 'crew',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     authenticated: true,
   };
   assert.equal(assertCardAccess(crewA, rigAlphaCard).allowed, true);
-  assert.equal(assertCardAccess(crewA, { siteId: 'RIG-ALPHA', authorId: 'usr-crew-02' }).allowed, false);
+  assert.equal(assertCardAccess(crewA, { siteId: 'MM-434', authorId: 'usr-crew-02' }).allowed, false);
   assert.equal(assertCardAccess(crewA, rigBravoCard).allowed, false);
 });
 
@@ -46,7 +46,7 @@ test('T04 RBAC: SSHE Reviewer is scoped strictly to assigned site', () => {
     id: 'usr-sshe-01',
     name: 'SSHE Officer',
     role: 'sshe_reviewer',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     authenticated: true,
   };
   assert.equal(assertCardAccess(reviewer, rigAlphaCard).allowed, true);
@@ -68,7 +68,7 @@ test('Executive role redacts reporter identity and raw file_id in card DTO', () 
   const mockRow: DbSocCard = {
     socId: 'SOC-2612-0001',
     clientId: 'cli-0001',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     locationId: 'LOC-A-PD01',
     shift: 'Night',
     reportDate: '2026-12-26',

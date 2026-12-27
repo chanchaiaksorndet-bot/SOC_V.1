@@ -61,7 +61,7 @@ export default function AdminSettingsPage() {
   const [newUserEmail, setNewUserEmail] = useState('');
   const [newUserName, setNewUserName] = useState('');
   const [newUserRole, setNewUserRole] = useState<UserRole>('crew');
-  const [newUserSite, setNewUserSite] = useState('RIG-ALPHA');
+  const [newUserSite, setNewUserSite] = useState('MM-434');
   const [newUserShift, setNewUserShift] = useState<ShiftCode>('Day');
   const [newUserPassword, setNewUserPassword] = useState('');
   const [accountNotice, setAccountNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -171,7 +171,7 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     if (!code.trim() || !subTh.trim()) return;
     addLocationNode({
-      siteId: activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId,
+      siteId: activeUser.siteId === 'ALL' ? 'MM-434' : activeUser.siteId,
       zoneGroup,
       code: code.trim().toUpperCase(),
       subAreaTh: subTh.trim(),
@@ -191,7 +191,7 @@ export default function AdminSettingsPage() {
       name: recName.trim(),
       role: recRole.trim() || 'SSHE Stakeholder',
       email: recEmail.trim(),
-      site_id: activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId,
+      site_id: activeUser.siteId === 'ALL' ? 'MM-434' : activeUser.siteId,
       cadences: [recCadence],
     });
     setRecName('');
@@ -545,7 +545,7 @@ export default function AdminSettingsPage() {
                   onChange={(e) => setNewUserSite(e.target.value)}
                   className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
                 >
-                  <option value="RIG-ALPHA">RIG-ALPHA</option>
+                  <option value="MM-434">MM-434</option>
                   <option value="RIG-BRAVO">RIG-BRAVO</option>
                   <option value="ALL">ALL</option>
                 </select>

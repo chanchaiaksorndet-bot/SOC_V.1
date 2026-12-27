@@ -21,7 +21,7 @@ const now = new Date('2026-12-27T05:00:00.000Z');
 const sampleCard: DbSocCard = {
   socId: 'SOC-2612-0001',
   clientId: 'cli-0001',
-  siteId: 'RIG-ALPHA',
+  siteId: 'MM-434',
   locationId: 'LOC-A-PD01',
   shift: 'Night',
   reportDate: '2026-12-26',
@@ -101,7 +101,7 @@ test('renderReportHtml escapes XSS payloads and includes report version & approv
     {
       reportId: 'RPT-2612-D01',
       cadence: 'Daily',
-      siteId: 'RIG-ALPHA',
+      siteId: 'MM-434',
       periodLabel: '27 Dec 2026',
       reportVersion: 2,
       summaryNote: 'Summary <script>bad()</script>',
@@ -129,7 +129,7 @@ test('T06 DR Safety Guard prevents live email dispatch when EMAIL_SENDING_ENABLE
   const mockReport: DbReportPackage = {
     reportId: 'RPT-2612-D01',
     cadence: 'Daily',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     periodLabel: '27 Dec 2026',
     reportVersion: 1,
     includedSocIds: ['SOC-2612-0001'],
@@ -175,7 +175,7 @@ test('renderReportHtml supports Thai, English, and Japanese with SVG flag langua
   const baseReport = {
     reportId: 'RPT-2612-D02',
     cadence: 'Daily',
-    siteId: 'RIG-ALPHA',
+    siteId: 'MM-434',
     periodLabel: '27 Dec 2026',
     reportVersion: 1,
     summaryNote: '',
@@ -272,7 +272,7 @@ test('P2 & P3: PTW/Audit Zod schemas validate payloads and realtimeBus pushes SS
 
   const received: string[] = [];
   const unsub = realtimeBus.subscribe((evt) => received.push(`${evt.topic}:${evt.action}:${evt.id}`));
-  realtimeBus.publish({ topic: 'ptw', action: 'created', id: 'PTW-2612-TEST', siteId: 'RIG-ALPHA' });
+  realtimeBus.publish({ topic: 'ptw', action: 'created', id: 'PTW-2612-TEST', siteId: 'MM-434' });
   unsub();
   realtimeBus.publish({ topic: 'ptw', action: 'updated', id: 'PTW-2612-IGNORED' });
   assert.deepEqual(received, ['ptw:created:PTW-2612-TEST']);

@@ -66,7 +66,7 @@ export async function enqueueJob(params: {
       dedupeKey: params.dedupeKey ?? null,
       jobType: params.jobType,
       socId: params.socId ?? null,
-      siteId: params.siteId || 'RIG-ALPHA',
+      siteId: params.siteId || 'MM-434',
       status: 'queued',
       priority: params.priority ?? 0,
       payload: params.payload ?? {},

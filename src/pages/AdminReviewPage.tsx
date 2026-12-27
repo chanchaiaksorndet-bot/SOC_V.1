@@ -86,7 +86,7 @@ export default function AdminReviewPage() {
 
   // Follow-up Action form
   const [actionDesc, setActionDesc] = useState('');
-  const [actionOwner, setActionOwner] = useState('Deck Foreman (Rig Alpha)');
+  const [actionOwner, setActionOwner] = useState('Deck Foreman (MM-434)');
   const [actionDue, setActionDue] = useState(() =>
     new Date(Date.now() + (7 * 60 + 3 * 24 * 60) * 60 * 1000).toISOString().slice(0, 10)
   );

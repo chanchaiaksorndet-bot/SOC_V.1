@@ -3,15 +3,30 @@ import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
-import { checkDbHealth } from './server/db/client.ts';
+import { checkDbHealth, closeDbPool } from './server/db/client.ts';
 import { ensureDatabaseReady } from './server/db/migrate.ts';
+import {
+  ALLOWED_OCR_MIME_TYPES,
+  AiTimeoutError,
+  MODEL_NAME,
+  isAiConfigured,
+  runGeminiOcr,
+  runGeminiTranslate,
+} from './server/lib/ai.ts';
 import { isAuthRequired, isJwtSecretConfigured } from './server/lib/auth.ts';
+import {
+  getQueueStats,
+  isEmbeddedWorkerEnabled,
+  isWorkerRunning,
+  startWorkerLoop,
+  stopWorkerLoop,
+} from './server/lib/jobs.ts';
 import { getStorageBackendName } from './server/lib/storage.ts';
 import { requireAuthenticatedIfEnabled } from './server/middleware/actor.ts';
 import { createAuthRouter } from './server/routes/auth.ts';
 import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
 import { createFilesRouter } from './server/routes/files.ts';
+import { createJobsRouter, createTelemetryRouter } from './server/routes/jobs.ts';
 import { createMetaRouter } from './server/routes/meta.ts';
 import { createReportsRouter } from './server/routes/reports.ts';
 
@@ -22,36 +37,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
-const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const API_ACCESS_PASSCODE = (process.env.API_ACCESS_PASSCODE || '').trim();
 const AI_RATE_LIMIT_MAX = Math.max(1, Number(process.env.AI_RATE_LIMIT_MAX || 30));
 const AI_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60_000));
-const AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS || 25_000));
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGIN || '')
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 );
-
-class AiTimeoutError extends Error {
-  constructor(ms: number) {
-    super(`บริการ AI ใช้เวลาตอบสนองเกินกำหนด (${Math.round(ms / 1000)} วินาที) กรุณาลองใหม่หรือส่งคิวคนช่วยอ่าน`);
-    this.name = 'AiTimeoutError';
-  }
-}
-
-async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new AiTimeoutError(ms)), ms);
-  });
-  try {
-    return await Promise.race([promise, timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
 
 function logApiEvent(event: {
   event: string;
@@ -70,15 +64,6 @@ function logApiEvent(event: {
     })
   );
 }
-
-const ALLOWED_OCR_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-  'application/pdf',
-]);
 
 // Sliding-window in-memory rate limiter per client IP for /api/ai/*
 const aiRateBuckets = new Map<string, number[]>();
@@ -122,29 +107,12 @@ function checkAiRateLimit(ip: string): { allowed: boolean; retryAfterSec: number
   };
 }
 
-function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    throw new Error('GEMINI_API_KEY is not configured in server environment.');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'smart-soc-platform' } },
-  });
-}
-
-function estimateCostThb(inputChars: number, outputChars: number, hasImage: boolean): number {
-  // Approximate Gemini Flash-tier cost in THB (~0.08–0.35 THB/call for typical SOC cards)
-  const imageTokens = hasImage ? 260 : 0;
-  const inTokens = Math.ceil(inputChars / 3.5) + imageTokens;
-  const outTokens = Math.ceil(outputChars / 3.5);
-  const usd = (inTokens * 0.15 + outTokens * 0.6) / 1_000_000;
-  return Number(Math.max(0.04, usd * 35).toFixed(3));
-}
-
 async function createServer() {
   try {
     await ensureDatabaseReady();
+    if (isEmbeddedWorkerEnabled()) {
+      startWorkerLoop();
+    }
   } catch (err) {
     console.error('Database initialization warning (continuing in degraded mode):', err);
   }
@@ -214,13 +182,12 @@ async function createServer() {
   });
 
   app.get('/api/health', async (_req, res) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    const database = await checkDbHealth();
+    const [database, queue] = await Promise.all([checkDbHealth(), getQueueStats()]);
     res.json({
       status: 'ok',
       service: 'smart-soc-platform',
       model: MODEL_NAME,
-      ai_configured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+      ai_configured: isAiConfigured(),
       passcode_required: Boolean(API_ACCESS_PASSCODE),
       auth: {
         required: isAuthRequired(),
@@ -228,6 +195,11 @@ async function createServer() {
       },
       storage: {
         backend: getStorageBackendName(),
+      },
+      worker: {
+        embedded: isEmbeddedWorkerEnabled(),
+        running: isWorkerRunning(),
+        queue,
       },
       database,
       cors_origins_count: ALLOWED_ORIGINS.size,
@@ -239,6 +211,10 @@ async function createServer() {
   // Mount Backend Phase 2 Auth & Private File Storage APIs
   app.use('/api/auth', createAuthRouter());
   app.use('/api/files', createFilesRouter());
+
+  // Mount Backend Phase 3 Job Queue & Live Telemetry KPI APIs
+  app.use('/api/jobs', requireAuthenticatedIfEnabled, createJobsRouter());
+  app.use('/api/telemetry', requireAuthenticatedIfEnabled, createTelemetryRouter());
 
   // Mount Backend Phase 1 Core REST APIs (enforces JWT auth when AUTH_REQUIRED=true)
   app.use('/api/cards', requireAuthenticatedIfEnabled, createCardsRouter());
@@ -272,125 +248,31 @@ async function createServer() {
         });
       }
 
-      const ai = getAiClient();
-      const safeGlossary = Array.isArray(glossary) ? glossary.slice(0, 100) : [];
-      const glossaryText = safeGlossary.length > 0
-        ? safeGlossary.map((g) => `- ${g.term}: TH="${g.th}", EN="${g.en}", MS="${g.ms}"`).join('\n')
-        : '- sling, shackle, derrick, LOTO, PTW, BOP, H2S';
-
-      const systemInstruction = [
-        'You are an Offshore Drilling SSHE Safety Observation Card (SOC) OCR specialist.',
-        'Read the handwritten or printed text in the image accurately in its original language (Thai, English, or Malay).',
-        'CRITICAL SAFETY RULES:',
-        '1. NEVER invent or guess missing/illegible text. NEVER interpret illegible fields as "no hazard" or "safe".',
-        '2. If any word or phrase is illegible, mark it as "[อ่านไม่ออก]" (or "[illegible]") and set illegible_flag=true.',
-        '3. PRESERVE ALL NEGATION WORDS EXACTLY (e.g., "ยังไม่ได้", "ไม่", "ห้าม", "not yet", "no", "belum", "tidak").',
-        '4. Preserve all equipment names, numbers, tag IDs, and measurements verbatim.',
-        '5. If the image is too blurry, dark, or shows multiple SOC cards in one photo, set blur_warning=true and explain in quality_note.',
-        'Approved SSHE Glossary:\n' + glossaryText,
-      ].join('\n');
-
-      const prompt = `Target language hint: ${language}. Extract the safety observation text and any immediate action written on this Offshore SOC card image. Return strictly valid JSON.`;
-
-      const mediaInput =
-        mimeType === 'application/pdf'
-          ? {
-              type: 'document' as const,
-              mime_type: 'application/pdf' as const,
-              data: base64Data,
-            }
-          : {
-              type: 'image' as const,
-              mime_type: mimeType,
-              data: base64Data,
-            };
-
-      const interaction = await withTimeout(
-        ai.interactions.create({
-        model: MODEL_NAME,
-        system_instruction: systemInstruction,
-        input: [
-          mediaInput,
-          {
-            type: 'text',
-            text: prompt,
-          },
-        ],
-        generation_config: { thinking_level: 'low' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              raw_text: {
-                type: 'string',
-                description: 'Exact transcribed safety observation text in the source language.',
-              },
-              immediate_action_detected: {
-                type: 'string',
-                description: 'Immediate action written on the card, or empty string if none.',
-              },
-              detected_language: {
-                type: 'string',
-                description: 'Detected language code: th, en, or ms.',
-              },
-              illegible_flag: {
-                type: 'boolean',
-                description: 'True if any important part cannot be read reliably.',
-              },
-              blur_warning: {
-                type: 'boolean',
-                description: 'True if image is blurry, low contrast, or contains multiple cards.',
-              },
-              quality_note: {
-                type: 'string',
-                description: 'Brief note in Thai about readability or image quality.',
-              },
-            },
-            required: [
-              'raw_text',
-              'immediate_action_detected',
-              'detected_language',
-              'illegible_flag',
-              'blur_warning',
-              'quality_note',
-            ],
-          },
-        },
-        store: false,
-      }),
-        AI_TIMEOUT_MS
-      );
-
-      const rawOutput = interaction.output_text?.trim();
-      if (!rawOutput) {
-        logApiEvent({ event: 'ocr_run', status: 502, duration_ms: Date.now() - startedAt, model: MODEL_NAME, error_code: 'EMPTY_OUTPUT' });
-        return res.status(502).json({ error: 'AI ไม่ส่งผลลัพธ์กลับ กรุณาแก้ไขด้วยตนเองหรือส่งคิวคนช่วยอ่าน' });
-      }
-
-      const parsed = JSON.parse(rawOutput);
-      const durationMs = Date.now() - startedAt;
-      const costThb = estimateCostThb(prompt.length + glossaryText.length, rawOutput.length, true);
-      logApiEvent({ event: 'ocr_run', status: 200, duration_ms: durationMs, model: MODEL_NAME, cost_thb: costThb });
-
-      return res.json({
-        ...parsed,
-        model_version: MODEL_NAME,
-        duration_ms: durationMs,
-        cost_thb: costThb,
+      const result = await runGeminiOcr({ mimeType, base64Data, language, glossary });
+      logApiEvent({
+        event: 'ocr_run',
+        status: 200,
+        duration_ms: result.duration_ms,
+        model: result.model_version,
+        cost_thb: result.cost_thb,
       });
+      return res.json(result);
     } catch (err) {
       const durationMs = Date.now() - startedAt;
       const isTimeout = err instanceof AiTimeoutError;
-      const status = isTimeout ? 504 : 500;
-      const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเรียก AI OCR';
+      const isEmpty = err instanceof Error && err.message === 'EMPTY_OUTPUT';
+      const status = isTimeout ? 504 : isEmpty ? 502 : 500;
+      const message = isEmpty
+        ? 'AI ไม่ส่งผลลัพธ์กลับ กรุณาแก้ไขด้วยตนเองหรือส่งคิวคนช่วยอ่าน'
+        : err instanceof Error
+        ? err.message
+        : 'เกิดข้อผิดพลาดในการเรียก AI OCR';
       logApiEvent({
         event: 'ocr_run',
         status,
         duration_ms: durationMs,
         model: MODEL_NAME,
-        error_code: isTimeout ? 'AI_TIMEOUT' : 'AI_OCR_ERROR',
+        error_code: isTimeout ? 'AI_TIMEOUT' : isEmpty ? 'EMPTY_OUTPUT' : 'AI_OCR_ERROR',
       });
       return res.status(status).json({
         error: message,
@@ -423,118 +305,36 @@ async function createServer() {
         return res.status(400).json({ error: 'ข้อความยาวเกินกำหนด (ข้อสังเกตสูงสุด 5,000 อักษร)' });
       }
 
-      const ai = getAiClient();
-      const safeGlossary = Array.isArray(glossary) ? glossary.slice(0, 100) : [];
-      const glossaryText = safeGlossary.length > 0
-        ? safeGlossary
-            .map((g) => `- ${g.term}: TH="${g.th}" -> EN="${g.en}" (MS="${g.ms}")${g.context ? ` [${g.context}]` : ''}`)
-            .join('\n')
-        : '- sling -> sling, shackle -> shackle, derrick -> derrick';
-
-      const systemInstruction = [
-        'You are an Offshore Drilling SSHE bilingual technical translator (Thai, Malay, English -> clear formal SSHE English).',
-        'MANDATORY SAFETY TRANSLATION RULES:',
-        '1. NEGATION PRESERVATION IS LIFE-CRITICAL. Never omit or invert negation words ("ยังไม่ได้" -> "has not yet been", "ไม่มี" -> "no / missing", "belum" -> "not yet", "tidak" -> "not").',
-        '2. Keep exact equipment IDs, pressures, temperatures, heights, and locations unchanged.',
-        '3. Use approved SSHE glossary terms consistently:',
-        glossaryText,
-        '4. Recommend one SSHE category from: ["Lifting & Rigging", "Working at Height", "Housekeeping & Slips", "Dropped Objects", "PPE & Behavior", "Equipment Integrity", "Permit & LOTO", "Positive Observation"].',
-        '5. Recommend an ADVISORY severity from: ["Low", "Medium", "High", "Critical"] — note that SSHE human reviewer makes the final severity decision.',
-      ].join('\n');
-
-      const inputText = [
-        `Source Language: ${language}`,
-        `Confirmed Observation: ${confirmed_text}`,
-        `Immediate Action: ${immediate_action || '(None provided)'}`,
-      ].join('\n');
-
-      const interaction = await withTimeout(
-        ai.interactions.create({
-        model: MODEL_NAME,
-        system_instruction: systemInstruction,
-        input: inputText,
-        generation_config: { thinking_level: 'low' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              translation_draft: {
-                type: 'string',
-                description: 'Accurate SSHE English translation preserving every negation and technical number.',
-              },
-              immediate_action_en: {
-                type: 'string',
-                description: 'English translation of the immediate action, or "Pending clarification" if empty.',
-              },
-              suggested_category: {
-                type: 'string',
-                description: 'Recommended SSHE category from the allowed list.',
-              },
-              suggested_severity: {
-                type: 'string',
-                description: 'Advisory risk severity: Low, Medium, High, or Critical.',
-              },
-              negation_terms_found: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'List of negation phrases detected in source/target to highlight for human reviewer.',
-              },
-              glossary_terms_applied: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Approved SSHE glossary terms applied in the translation.',
-              },
-              reviewer_note: {
-                type: 'string',
-                description: 'Short Thai advisory note for the SSHE reviewer on what to double-check.',
-              },
-            },
-            required: [
-              'translation_draft',
-              'immediate_action_en',
-              'suggested_category',
-              'suggested_severity',
-              'negation_terms_found',
-              'glossary_terms_applied',
-              'reviewer_note',
-            ],
-          },
-        },
-        store: false,
-      }),
-        AI_TIMEOUT_MS
-      );
-
-      const rawOutput = interaction.output_text?.trim();
-      if (!rawOutput) {
-        logApiEvent({ event: 'translate_run', status: 502, duration_ms: Date.now() - startedAt, model: MODEL_NAME, error_code: 'EMPTY_OUTPUT' });
-        return res.status(502).json({ error: 'AI ไม่สามารถสร้างฉบับแปลได้ กรุณาแปลและตรวจทานด้วยตนเอง' });
-      }
-
-      const parsed = JSON.parse(rawOutput);
-      const durationMs = Date.now() - startedAt;
-      const costThb = estimateCostThb(inputText.length + glossaryText.length, rawOutput.length, false);
-      logApiEvent({ event: 'translate_run', status: 200, duration_ms: durationMs, model: MODEL_NAME, cost_thb: costThb });
-
-      return res.json({
-        ...parsed,
-        model_version: MODEL_NAME,
-        duration_ms: durationMs,
-        cost_thb: costThb,
+      const result = await runGeminiTranslate({
+        confirmedText: confirmed_text,
+        immediateAction: immediate_action,
+        language,
+        glossary,
       });
+      logApiEvent({
+        event: 'translate_run',
+        status: 200,
+        duration_ms: result.duration_ms,
+        model: result.model_version,
+        cost_thb: result.cost_thb,
+      });
+      return res.json(result);
     } catch (err) {
       const durationMs = Date.now() - startedAt;
       const isTimeout = err instanceof AiTimeoutError;
-      const status = isTimeout ? 504 : 500;
-      const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการแปลภาษาด้วย AI';
+      const isEmpty = err instanceof Error && err.message === 'EMPTY_OUTPUT';
+      const status = isTimeout ? 504 : isEmpty ? 502 : 500;
+      const message = isEmpty
+        ? 'AI ไม่สามารถสร้างฉบับแปลได้ กรุณาแปลและตรวจทานด้วยตนเอง'
+        : err instanceof Error
+        ? err.message
+        : 'เกิดข้อผิดพลาดในการแปลภาษาด้วย AI';
       logApiEvent({
         event: 'translate_run',
         status,
         duration_ms: durationMs,
         model: MODEL_NAME,
-        error_code: isTimeout ? 'AI_TIMEOUT' : 'AI_TRANSLATE_ERROR',
+        error_code: isTimeout ? 'AI_TIMEOUT' : isEmpty ? 'EMPTY_OUTPUT' : 'AI_TRANSLATE_ERROR',
       });
       return res.status(status).json({
         error: message,
@@ -559,9 +359,18 @@ async function createServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`SMART SOC Card platform running on http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = async () => {
+    stopWorkerLoop();
+    server.close();
+    await closeDbPool();
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 }
 
 createServer().catch((err) => {

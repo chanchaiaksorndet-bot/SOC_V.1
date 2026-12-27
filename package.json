@@ -9,11 +9,12 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production tsx server.ts",
+    "worker": "tsx server/worker.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/cer.test.ts server/backend.test.ts server/phase2.test.ts",
+    "test": "tsx --test src/lib/cer.test.ts server/backend.test.ts server/phase2.test.ts server/phase3.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx server/db/seed.ts"

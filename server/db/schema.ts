@@ -241,6 +241,36 @@ export const socFiles = pgTable(
   ]
 );
 
+// 11. PostgreSQL-backed Async Job Queue (Backend Phase 3 — FOR UPDATE SKIP LOCKED)
+export const backgroundJobs = pgTable(
+  'background_jobs',
+  {
+    jobId: text('job_id').primaryKey(),
+    dedupeKey: text('dedupe_key'),
+    jobType: text('job_type').notNull(), // 'ocr_card' | 'translate_card' | 'sheets_sync' | 'report_dispatch'
+    socId: text('soc_id'),
+    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    status: text('status').notNull().default('queued'), // 'queued' | 'processing' | 'completed' | 'failed' | 'dead_letter'
+    priority: integer('priority').notNull().default(0),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    result: jsonb('result').$type<Record<string, unknown>>(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    nextRunAt: timestamp('next_run_at', { withTimezone: true }).defaultNow().notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    durationMs: integer('duration_ms'),
+    lastError: text('last_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_bg_jobs_status_next_run').on(table.status, table.nextRunAt),
+    index('idx_bg_jobs_soc_id').on(table.socId),
+    uniqueIndex('uq_bg_jobs_dedupe_key').on(table.dedupeKey),
+  ]
+);
+
 export type DbLocation = typeof locations.$inferSelect;
 export type DbGlossaryTerm = typeof glossaryTerms.$inferSelect;
 export type DbRecipient = typeof recipients.$inferSelect;
@@ -251,3 +281,4 @@ export type DbReportPackage = typeof reportPackages.$inferSelect;
 export type DbSystemEvent = typeof systemEvents.$inferSelect;
 export type DbUser = typeof users.$inferSelect;
 export type DbSocFile = typeof socFiles.$inferSelect;
+export type DbBackgroundJob = typeof backgroundJobs.$inferSelect;

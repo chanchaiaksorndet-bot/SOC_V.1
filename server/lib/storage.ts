@@ -127,3 +127,21 @@ export async function readPrivateLocalFile(storageKey: string): Promise<Buffer> 
   }
   return fs.readFile(fullPath);
 }
+
+export async function readPrivateFileBuffer(
+  storageBackend: string,
+  storageKey: string
+): Promise<Buffer> {
+  if (storageBackend === 's3') {
+    const resp = await getS3Client().send(
+      new GetObjectCommand({
+        Bucket: process.env.S3_BUCKET!.trim(),
+        Key: storageKey,
+      })
+    );
+    if (!resp.Body) throw new Error('S3 object body is empty');
+    const bytes = await resp.Body.transformToByteArray();
+    return Buffer.from(bytes);
+  }
+  return readPrivateLocalFile(storageKey);
+}

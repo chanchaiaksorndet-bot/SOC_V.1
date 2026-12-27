@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/cer.ts';
 import { getDb, requireDatabase } from '../db/client.ts';
 import { actionItems, socCards, socFiles, socRevisions } from '../db/schema.ts';
+import { enqueueJob } from '../lib/jobs.ts';
 import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { assertCardAccess, canReviewCards, resolveActor } from '../middleware/actor.ts';
 
@@ -26,6 +27,7 @@ export const createCardSchema = z.object({
   model_version: z.string().max(80).optional(),
   illegible_flag: z.boolean().optional(),
   blur_warning: z.boolean().optional(),
+  async_ocr: z.boolean().optional(),
 });
 
 export const confirmCardSchema = z.object({
@@ -241,7 +243,7 @@ export function createCardsRouter(): Router {
           authorName: actor.name,
           language: body.language,
           inputMethod: body.input_method,
-          status: '03_pending_confirm',
+          status: body.async_ocr && body.file_id ? '02_received' : '03_pending_confirm',
           fileId: body.file_id ?? null,
           fileCount: body.file_count,
           rawText,
@@ -286,9 +288,22 @@ export function createCardsRouter(): Router {
       duration_ms: Date.now() - startedAt,
     });
 
-    return res.status(201).json({
+    let queuedJobId: string | undefined;
+    if (body.async_ocr && body.file_id) {
+      const { job } = await enqueueJob({
+        jobType: 'ocr_card',
+        socId,
+        siteId,
+        dedupeKey: `ocr_card:${socId}`,
+        priority: 5,
+      });
+      queuedJobId = job.jobId;
+    }
+
+    return res.status(queuedJobId ? 202 : 201).json({
       card: mapCardToDto(created.card, created.history, actor),
       idempotent_hit: false,
+      job_id: queuedJobId,
     });
   });
 
@@ -501,7 +516,22 @@ export function createCardsRouter(): Router {
       duration_ms: Date.now() - startedAt,
     });
 
-    return res.json({ card: mapCardToDto(result.row, result.history, actor) });
+    let syncJobId: string | undefined;
+    if (body.decision === 'approve') {
+      const { job } = await enqueueJob({
+        jobType: 'sheets_sync',
+        socId: card.socId,
+        siteId: card.siteId,
+        dedupeKey: `sheets_sync:${card.socId}:r${result.row.revision}`,
+        priority: 2,
+      });
+      syncJobId = job.jobId;
+    }
+
+    return res.json({
+      card: mapCardToDto(result.row, result.history, actor),
+      sync_job_id: syncJobId,
+    });
   });
 
   // POST /api/cards/:socId/reopen — Open a new revision for an approved card

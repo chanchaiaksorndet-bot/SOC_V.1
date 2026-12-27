@@ -15,6 +15,13 @@
       "when": 1798348071110,
       "tag": "0001_blue_nitro",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798349298874,
+      "tag": "0002_groovy_bastion",
+      "breakpoints": true
     }
   ]
 }

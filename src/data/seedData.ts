@@ -24,7 +24,7 @@ export const DEMO_USERS: DemoUser[] = [
   },
   {
     id: 'usr-sshe-01',
-    name: 'Chanchai Aksorndet',
+    name: 'Chanchai Aksorndet HSE Team Lead',
     role: 'sshe_reviewer',
     roleLabelTh: 'ผู้ตรวจ SSHE',
     siteId: 'RIG-ALPHA',
@@ -892,7 +892,7 @@ export function buildInitialCards(): SOCCard[] {
       severity: s.sev,
       revision: isApproved ? 2 : s.status === '05_returned' ? 2 : 1,
       reviewer_id: isApproved ? 'usr-sshe-01' : undefined,
-      reviewer_name: isApproved ? 'Chanchai Aksorndet' : undefined,
+      reviewer_name: isApproved ? 'Chanchai Aksorndet HSE Team Lead' : undefined,
       reviewed_at: isApproved ? new Date(dt.getTime() + 42 * 60_000).toISOString() : undefined,
       return_reason: s.returnReason,
       return_field: s.returnField,
@@ -909,7 +909,7 @@ export function buildInitialCards(): SOCCard[] {
           ? [
               {
                 revision: 2,
-                actor: 'Chanchai Aksorndet',
+                actor: 'Chanchai Aksorndet HSE Team Lead',
                 action: 'approved' as const,
                 timestamp: new Date(dt.getTime() + 42 * 60_000).toISOString(),
                 note: 'รับรองรายงานภาษาอังกฤษและส่งเข้าคิวซิงก์ Google Sheets',
@@ -955,7 +955,7 @@ export const INITIAL_ACTIONS: ActionItem[] = [
     due_date: '2026-12-23',
     status: 'Closed',
     evidence: 'แรงดันทดสอบผ่าน 1.5 L/min ต่อเนื่อง 15 นาที',
-    verified_by: 'Chanchai Aksorndet',
+    verified_by: 'Chanchai Aksorndet HSE Team Lead',
     verified_at: '2026-12-24T08:15:00.000Z',
   },
   {

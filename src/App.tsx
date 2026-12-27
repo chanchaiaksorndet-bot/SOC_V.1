@@ -334,7 +334,7 @@ function WorkspaceShell() {
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[240px]">
+            <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[320px]">
               {activeUser.name}
             </span>
             <button

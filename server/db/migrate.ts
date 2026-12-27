@@ -1,7 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { eq, sql } from 'drizzle-orm';
+import { inArray, sql } from 'drizzle-orm';
 import {
   DEMO_USERS,
   INITIAL_ACTIONS,
@@ -79,13 +79,13 @@ export async function ensureDatabaseReady(): Promise<void> {
   await ensurePilotUsersSeeded();
 
   // Sync updated SSHE Officer display name across existing PostgreSQL records (idempotent)
-  const legacyReviewerName = 'นภาวรรณ ศรีสุข (SSHE Officer)';
-  const updatedReviewerName = 'Chanchai Aksorndet';
+  const legacyReviewerNames = ['นภาวรรณ ศรีสุข (SSHE Officer)', 'Chanchai Aksorndet'];
+  const updatedReviewerName = 'Chanchai Aksorndet HSE Team Lead';
   await Promise.all([
-    db.update(users).set({ name: updatedReviewerName }).where(eq(users.name, legacyReviewerName)),
-    db.update(socCards).set({ reviewerName: updatedReviewerName }).where(eq(socCards.reviewerName, legacyReviewerName)),
-    db.update(socRevisions).set({ actor: updatedReviewerName }).where(eq(socRevisions.actor, legacyReviewerName)),
-    db.update(actionItems).set({ verifiedBy: updatedReviewerName }).where(eq(actionItems.verifiedBy, legacyReviewerName)),
+    db.update(users).set({ name: updatedReviewerName }).where(inArray(users.name, legacyReviewerNames)),
+    db.update(socCards).set({ reviewerName: updatedReviewerName }).where(inArray(socCards.reviewerName, legacyReviewerNames)),
+    db.update(socRevisions).set({ actor: updatedReviewerName }).where(inArray(socRevisions.actor, legacyReviewerNames)),
+    db.update(actionItems).set({ verifiedBy: updatedReviewerName }).where(inArray(actionItems.verifiedBy, legacyReviewerNames)),
   ]);
 
   // Seed pilot dataset automatically only on a fresh empty database

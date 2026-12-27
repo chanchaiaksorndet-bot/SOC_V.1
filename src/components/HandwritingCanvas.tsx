@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Eraser, PenTool, RotateCcw } from 'lucide-react';
 
-interface StrokePoint {
+export interface StrokePoint {
   x: number;
   y: number;
   t: number;
 }
 
 interface HandwritingCanvasProps {
-  onCapture: (dataUrl: string, strokeCount: number) => void;
+  onCapture: (dataUrl: string, strokeCount: number, strokeVectors?: StrokePoint[][]) => void;
 }
 
 export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps) {
@@ -104,7 +104,7 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
       const next = [...strokes, currentStrokeRef.current];
       setStrokes(next);
       if (canvasRef.current) {
-        onCapture(canvasRef.current.toDataURL('image/png'), next.length);
+        onCapture(canvasRef.current.toDataURL('image/png'), next.length, next);
       }
     }
     currentStrokeRef.current = [];
@@ -115,14 +115,14 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
     setStrokes(next);
     setTimeout(() => {
       if (canvasRef.current) {
-        onCapture(next.length > 0 ? canvasRef.current.toDataURL('image/png') : '', next.length);
+        onCapture(next.length > 0 ? canvasRef.current.toDataURL('image/png') : '', next.length, next);
       }
     }, 10);
   };
 
   const handleClear = () => {
     setStrokes([]);
-    onCapture('', 0);
+    onCapture('', 0, []);
   };
 
   return (

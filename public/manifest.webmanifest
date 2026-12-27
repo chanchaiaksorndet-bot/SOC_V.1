@@ -1,0 +1,16 @@
+{
+  "name": "SMART SOC Card — Offshore SSHE Platform",
+  "short_name": "SMART SOC",
+  "description": "Offshore Drilling SSHE Safety Observation Card platform with offline draft capture and multilingual AI review.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F8FA",
+  "theme_color": "#0C1D30",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}

@@ -28,14 +28,23 @@ Offshore Drilling SSHE Safety Observation Card (SOC) platform featuring multilin
 
 - `npm run dev` — Run Express + Vite middleware in development mode
 - `npm run lint` — Run TypeScript type checking (`tsc --noEmit`)
-- `npm test` — Run unit tests (`cer.test.ts` & `backend.test.ts`)
-- `npm run build` — Build frontend assets into `dist/`
+- `npm test` — Run all unit tests (`cer`, `backend`, `phase2`, `phase3`, `phase4`, `phase5`)
+- `npm run test:load` — Run Blueprint T05 load & idempotency burst test (`TARGET_URL`, `TOTAL_CARDS`, `CONCURRENCY`)
+- `npm run test:dr` — Run Blueprint T06 Disaster Recovery integrity check on restored `DATABASE_URL`
+- `npm run worker` — Run standalone PostgreSQL background worker (`WORKER_EMBEDDED=false` on web service)
+- `npm run build` — Build frontend PWA + assets into `dist/`
 - `npm start` — Run Express in production mode serving `dist/` and `/api/*`
 - `npm run db:generate` — Generate Drizzle SQL migrations from `server/db/schema.ts`
 - `npm run db:push` — Push schema directly to PostgreSQL (`DATABASE_URL`)
 - `npm run db:seed` — Seed initial 32-card pilot dataset idempotently into PostgreSQL
 
-## Backend Phase 1 (PostgreSQL + Drizzle ORM + Core REST API)
+## Full-Stack Architecture (Phases 1–5 Complete)
+
+- **Phase 1 — PostgreSQL + Drizzle ORM + Core REST APIs**: 11 tables, auto-migration & idempotent seeding, DB-level `client_id` idempotency (T03), optimistic locking `409 Conflict`, server-side T02 Negation Guard (`422`), and RBAC/site isolation (`403`).
+- **Phase 2 — Individual Auth & Private Object Storage**: `scrypt` salted password hashes, HS256 JWT + HttpOnly cookies (`/api/auth/*`), and S3/R2/local private object storage (`/api/files/*`) with short-lived signed URLs and file-level RBAC.
+- **Phase 3 — Async Job Queue & Telemetry**: PostgreSQL `FOR UPDATE SKIP LOCKED` job queue (`background_jobs`), exponential backoff + dead-letter safety guard, embedded/standalone worker, and server-computed KPI telemetry (`/api/telemetry/kpi`).
+- **Phase 4 — External Integrations**: Google Sheets API v4 idempotent upsert (`SOC_Approved` & `Actions`), formal HTML report preview (`/api/reports/:id/preview`), Resend email dispatch with T06 `EMAIL_SENDING_ENABLED` guard, and delivery status webhook (`/api/webhooks/email`).
+- **Phase 5 — Offshore Offline PWA & Verification**: IndexedDB offline draft storage, PWA manifest + offline app-shell Service Worker (`/sw.js`, never caching `/api/*`), vector stroke capture, T05 load test, and T06 DR verification.
 
 Set `DATABASE_URL` (e.g., via Railway PostgreSQL plugin) and run:
 ```bash

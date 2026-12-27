@@ -28,14 +28,13 @@ import {
   buildInitialReports,
 } from '../data/seedData';
 import { apiUrl, fetchApiHealth, getApiHeaders, setStoredAuthToken } from '../lib/api';
+import { loadOfflineDrafts, saveOfflineDrafts } from '../lib/offlineDb';
 import {
   computeOffshoreReportDate,
   computeReportApprovalHash,
   detectNegationTerms,
   generateUUID,
 } from '../lib/cer';
-
-const DRAFTS_STORAGE_KEY = 'smart_soc_offline_drafts_v1';
 
 export interface OfflineDraft {
   client_id: string;
@@ -172,15 +171,8 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticatedSession, setIsAuthenticatedSession] = useState(false);
 
   const [cards, setCards] = useState<SOCCard[]>(() => buildInitialCards());
-  const [drafts, setDrafts] = useState<OfflineDraft[]>(() => {
-    try {
-      const raw = localStorage.getItem(DRAFTS_STORAGE_KEY);
-      if (raw) return JSON.parse(raw) as OfflineDraft[];
-    } catch {
-      // ignore storage errors
-    }
-    return [];
-  });
+  const [drafts, setDrafts] = useState<OfflineDraft[]>([]);
+  const [draftsHydrated, setDraftsHydrated] = useState(false);
   const [actions, setActions] = useState<ActionItem[]>(() => INITIAL_ACTIONS);
   const [reports, setReports] = useState<ReportPackage[]>(() => buildInitialReports());
   const [locations, setLocations] = useState<LocationNode[]>(() => INITIAL_LOCATIONS);
@@ -284,18 +276,22 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   }, [activeUser.id]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts));
-    } catch {
-      // Quota exceeded fallback: persist draft metadata without large base64 images
-      try {
-        const lightDrafts = drafts.map(({ image_data_url: _img, ...rest }) => rest);
-        localStorage.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(lightDrafts));
-      } catch {
-        // Storage unavailable
+    let active = true;
+    loadOfflineDrafts().then((loaded) => {
+      if (active) {
+        setDrafts(loaded);
+        setDraftsHydrated(true);
       }
-    }
-  }, [drafts]);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!draftsHydrated) return;
+    void saveOfflineDrafts(drafts);
+  }, [drafts, draftsHydrated]);
 
   const appendEvent = (ev: Omit<SystemEventLog, 'event_id' | 'event_time'>) => {
     setEvents((prev) => [

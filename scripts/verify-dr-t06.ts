@@ -15,9 +15,47 @@ import { evaluateT06DrChecks } from '../server/lib/opsChecks.ts';
 dotenv.config({ path: '.env.local' });
 dotenv.config();
 
+async function verifyRemoteTarget(targetUrl: string) {
+  const baseUrl = targetUrl.replace(/\/+$/, '');
+  const email = process.env.DR_CHECK_EMAIL || 'wichai@rig-alpha.offshore.local';
+  const password = process.env.DR_CHECK_PASSWORD || 'SmartSoc#2026';
+
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!loginRes.ok) {
+    throw new Error(`Remote DR login failed (${loginRes.status}): ${await loginRes.text()}`);
+  }
+  const { token } = (await loginRes.json()) as { token: string };
+
+  const drRes = await fetch(`${baseUrl}/api/telemetry/dr-check`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!drRes.ok) {
+    throw new Error(`Remote DR check failed (${drRes.status}): ${await drRes.text()}`);
+  }
+  const report = (await drRes.json()) as { passed_blueprint_t06: boolean };
+
+  console.log('\n=== SMART SOC T06 Disaster Recovery Verification (Remote) ===');
+  console.log(`Target: ${baseUrl}`);
+  console.log(JSON.stringify(report, null, 2));
+
+  if (!report.passed_blueprint_t06) {
+    process.exit(1);
+  }
+}
+
 async function verifyDisasterRecovery() {
+  const targetUrl = (process.env.TARGET_URL || '').trim();
+  if (targetUrl) {
+    await verifyRemoteTarget(targetUrl);
+    return;
+  }
+
   if (!isDatabaseConfigured()) {
-    console.error('T06 DR verification requires DATABASE_URL pointing to the restored staging database.');
+    console.error('T06 DR verification requires TARGET_URL (live API) or DATABASE_URL (direct PostgreSQL).');
     process.exit(1);
   }
 

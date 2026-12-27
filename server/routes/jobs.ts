@@ -1,8 +1,18 @@
 import { Router } from 'express';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { backgroundJobs, socCards, systemEvents } from '../db/schema.ts';
+import {
+  actionItems,
+  backgroundJobs,
+  reportPackages,
+  socCards,
+  socFiles,
+  socRevisions,
+  systemEvents,
+} from '../db/schema.ts';
+import { isEmailProviderConfigured, isEmailSendingEnabled } from '../integrations/email.ts';
+import { isGoogleSheetsConfigured } from '../integrations/sheets.ts';
 import {
   enqueueJob,
   getQueueStats,
@@ -10,6 +20,9 @@ import {
   type BackgroundJobType,
 } from '../lib/jobs.ts';
 import { computeKpiSummary } from '../lib/kpi.ts';
+import { computeServerReportHash } from '../lib/mappers.ts';
+import { evaluateT06DrChecks } from '../lib/opsChecks.ts';
+import { getStorageBackendName } from '../lib/storage.ts';
 import { canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
 
 export const enqueueJobSchema = z.object({
@@ -192,6 +205,71 @@ export function createTelemetryRouter(): Router {
       site_scope: actor.siteId,
       kpi: summary,
       generated_at: new Date().toISOString(),
+    });
+  });
+
+  // GET /api/telemetry/dr-check — Blueprint Page 8 (T06) Disaster Recovery & Safety Verification (aggregate metadata only, no card PII)
+  router.get('/dr-check', async (req, res) => {
+    const actor = resolveActor(req);
+    if (!canManageSettings(actor)) {
+      return res.status(403).json({ error: '403 Forbidden: เฉพาะ SSHE Admin หรือ IT Settings Admin เท่านั้นที่รัน T06 DR Check ได้' });
+    }
+
+    const db = getDb();
+    const [cardsCnt, revsCnt, actsCnt, rptsCnt, filesRows, cardFileRefs, approvedReports] = await Promise.all([
+      db.select({ c: sql<number>`count(*)::int` }).from(socCards),
+      db.select({ c: sql<number>`count(*)::int` }).from(socRevisions),
+      db.select({ c: sql<number>`count(*)::int` }).from(actionItems),
+      db.select({ c: sql<number>`count(*)::int` }).from(reportPackages),
+      db.select({ fileId: socFiles.fileId }).from(socFiles),
+      db.select({ socId: socCards.socId, fileId: socCards.fileId }).from(socCards),
+      db.select().from(reportPackages),
+    ]);
+
+    const knownFileIds = new Set(filesRows.map((f) => f.fileId));
+    let orphanFileRefs = 0;
+    for (const row of cardFileRefs) {
+      if (row.fileId && /^FILE-\d{4}-[0-9A-F]{8}$/.test(row.fileId) && !knownFileIds.has(row.fileId)) {
+        orphanFileRefs++;
+      }
+    }
+
+    let corruptedReportHashes = 0;
+    for (const rpt of approvedReports) {
+      if (rpt.status === 'Approved') {
+        const expected = computeServerReportHash({
+          cadence: rpt.cadence,
+          period_label: rpt.periodLabel,
+          included_soc_ids: rpt.includedSocIds,
+          recipient_list: rpt.recipientList,
+          summary_note: rpt.summaryNote,
+          include_pdf_attachment: rpt.includePdfAttachment,
+        });
+        if (rpt.approvalHash !== expected) {
+          corruptedReportHashes++;
+        }
+      }
+    }
+
+    const drReport = evaluateT06DrChecks({
+      emailSendingEnabled: isEmailSendingEnabled(),
+      orphanFileRefs,
+      corruptedReportHashes,
+      cardsCount: cardsCnt[0]?.c ?? 0,
+      revisionsCount: revsCnt[0]?.c ?? 0,
+      actionsCount: actsCnt[0]?.c ?? 0,
+      reportsCount: rptsCnt[0]?.c ?? 0,
+    });
+
+    return res.json({
+      ...drReport,
+      integrations: {
+        google_sheets_configured: isGoogleSheetsConfigured(),
+        email_provider_configured: isEmailProviderConfigured(),
+        email_sending_enabled: isEmailSendingEnabled(),
+        storage_backend: getStorageBackendName(),
+      },
+      checked_at: new Date().toISOString(),
     });
   });
 

@@ -377,11 +377,13 @@ function downloadRowsCsv(filename: string, rows: Array<Record<string, unknown>>)
 
 export default function RealtimeOpsDashboard({
   shiftFilter,
+  onShiftChange,
 }: {
   shiftFilter: 'ALL' | 'Day' | 'Night';
+  onShiftChange?: (next: 'ALL' | 'Day' | 'Night') => void;
 }) {
   const { activeUser, setRoute, setSelectedCardId } = useSocStore();
-  const { uiLang } = useUiLanguage();
+  const { uiLang, t } = useUiLanguage();
   const L = LABELS[uiLang];
 
   const [siteFilter, setSiteFilter] = useState<'ALL' | 'MM-434' | 'RIG-BRAVO'>(
@@ -1120,6 +1122,26 @@ export default function RealtimeOpsDashboard({
                 </option>
               </select>
             </div>
+
+            {/* Shift Slicer Dropdown (placed right next to Severity) */}
+            {onShiftChange && (
+              <div className="flex items-center gap-1.5 text-xs">
+                <Clock className="w-3.5 h-3.5 text-[#0F2942]" />
+                <label htmlFor="shift-slicer-select" className="font-semibold text-slate-700">
+                  {uiLang === 'th' ? 'กะ:' : uiLang === 'ja' ? 'シフト:' : 'Shift:'}
+                </label>
+                <select
+                  id="shift-slicer-select"
+                  value={shiftFilter}
+                  onChange={(e) => onShiftChange(e.target.value as 'ALL' | 'Day' | 'Night')}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
+                >
+                  <option value="ALL">{t.pages.dashboard.shiftAll}</option>
+                  <option value="Day">{t.pages.dashboard.shiftDay}</option>
+                  <option value="Night">{t.pages.dashboard.shiftNight}</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {activeChips.length > 0 && (

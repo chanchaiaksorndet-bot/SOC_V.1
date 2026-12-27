@@ -228,20 +228,22 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Shift Filter Dropdown */}
-          <div className="inline-flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-[#0F2942] shrink-0" />
-            <select
-              aria-label="Shift Filter"
-              value={shiftFilter}
-              onChange={(e) => setShiftFilter(e.target.value as 'ALL' | 'Day' | 'Night')}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
-            >
-              <option value="ALL">{t.pages.dashboard.shiftAll}</option>
-              <option value="Day">{t.pages.dashboard.shiftDay}</option>
-              <option value="Night">{t.pages.dashboard.shiftNight}</option>
-            </select>
-          </div>
+          {/* Shift Filter Dropdown (shown inline in RealtimeOpsDashboard Slicer Bar when on realtime tab) */}
+          {activeTab !== 'realtime' && (
+            <div className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#0F2942] shrink-0" />
+              <select
+                aria-label="Shift Filter"
+                value={shiftFilter}
+                onChange={(e) => setShiftFilter(e.target.value as 'ALL' | 'Day' | 'Night')}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
+              >
+                <option value="ALL">{t.pages.dashboard.shiftAll}</option>
+                <option value="Day">{t.pages.dashboard.shiftDay}</option>
+                <option value="Night">{t.pages.dashboard.shiftNight}</option>
+              </select>
+            </div>
+          )}
 
           {/* Triple Dashboard Tab */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
@@ -280,7 +282,9 @@ export default function DashboardPage() {
       </div>
 
       {/* ================= TAB 0: REAL-TIME LIVE CONTROL CENTER ================= */}
-      {activeTab === 'realtime' && <RealtimeOpsDashboard shiftFilter={shiftFilter} />}
+      {activeTab === 'realtime' && (
+        <RealtimeOpsDashboard shiftFilter={shiftFilter} onShiftChange={setShiftFilter} />
+      )}
 
       {/* ================= TAB 1: SSHE OPERATIONS DASHBOARD ================= */}
       {activeTab === 'sshe' && (

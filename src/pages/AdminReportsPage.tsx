@@ -101,6 +101,12 @@ export default function AdminReportsPage() {
   };
 
   useEffect(() => {
+    void fetchApiHealth().then((health) => {
+      if (health) setWorkerHealth(health as WorkerHealthState);
+    });
+  }, []);
+
+  useEffect(() => {
     if (tab === 'worker') {
       void loadWorkerStatus();
     }
@@ -324,6 +330,15 @@ export default function AdminReportsPage() {
         </div>
       </div>
 
+      {workerHealth &&
+        (!workerHealth.integrations?.email_configured || !workerHealth.integrations?.email_sending_enabled) &&
+        tab === 'reports' && (
+          <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <span>{t.pages.adminReports.stagedEmailWarning}</span>
+          </div>
+        )}
+
       {banner && (
         <div
           className={`rounded-lg px-4 py-3 text-xs border ${
@@ -344,7 +359,7 @@ export default function AdminReportsPage() {
           <div className="lg:col-span-4 space-y-4">
             {canManage && (
               <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-                <div className="text-xs font-semibold text-slate-900">สร้างชุดรายงานใหม่จากบัตรที่รับรองแล้ว</div>
+                <div className="text-xs font-semibold text-slate-900">{t.pages.adminReports.createDraftHeading}</div>
                 <div className="flex items-center gap-2">
                   <select
                     value={newCadence}
@@ -361,7 +376,7 @@ export default function AdminReportsPage() {
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    สร้างร่าง
+                    {t.pages.adminReports.createDraftBtn}
                   </button>
                 </div>
               </div>
@@ -369,7 +384,7 @@ export default function AdminReportsPage() {
 
             <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 text-xs font-semibold text-slate-900">
-                ชุดรายงานทั้งหมด ({reports.length})
+                {t.pages.adminReports.allReportsHeading} ({reports.length})
               </div>
               <div className="divide-y divide-slate-100">
                 {reports.map((r) => {

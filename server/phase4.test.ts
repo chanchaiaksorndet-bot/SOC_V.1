@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import zlib from 'zlib';
 import type { Request, Response } from 'express';
 import { gzipCompressionMiddleware } from './middleware/compress.ts';
+import { realtimeBus } from './lib/eventBus.ts';
+import { createAuditSchema, createPtwSchema } from './routes/operations.ts';
 import {
   escapeHtml,
   mapEmailWebhookStatus,
@@ -246,4 +248,32 @@ test('gzipCompressionMiddleware compresses large JSON payloads and skips small p
   assert.ok(Buffer.isBuffer(sentBody));
   assert.ok((sentBody as Buffer).byteLength < Buffer.byteLength(largePayload) * 0.4);
   assert.equal(zlib.gunzipSync(sentBody as Buffer).toString('utf8'), largePayload);
+});
+
+test('P2 & P3: PTW/Audit Zod schemas validate payloads and realtimeBus pushes SSE events', () => {
+  const validPtw = createPtwSchema.safeParse({
+    permit_type: 'Hot Work',
+    work_description: 'Weld pipe rack bracket at East Pipe Deck',
+    performing_authority: 'Deck Foreman',
+    simops_conflict: 'Checked / Mitigated',
+    isolation_loto: 'Required & Verified',
+  });
+  assert.equal(validPtw.success, true);
+
+  const validAudit = createAuditSchema.safeParse({
+    area_zone: 'Drill Floor',
+    audit_type: 'DROPS Inspection',
+    finding_type: 'Minor Non-Conformance',
+    finding_description: 'Missing split pin on floodlight bracket',
+    risk_rating: 'High',
+    action_owner: 'Rig Mechanic Lead',
+  });
+  assert.equal(validAudit.success, true);
+
+  const received: string[] = [];
+  const unsub = realtimeBus.subscribe((evt) => received.push(`${evt.topic}:${evt.action}:${evt.id}`));
+  realtimeBus.publish({ topic: 'ptw', action: 'created', id: 'PTW-2612-TEST', siteId: 'RIG-ALPHA' });
+  unsub();
+  realtimeBus.publish({ topic: 'ptw', action: 'updated', id: 'PTW-2612-IGNORED' });
+  assert.deepEqual(received, ['ptw:created:PTW-2612-TEST']);
 });

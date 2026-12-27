@@ -123,6 +123,16 @@ export interface UiDictionary {
       shiftDay: string;
       shiftNight: string;
       viewPendingDrafts: string;
+      zoneGroupLabel: string;
+      subAreaLabel: string;
+      inputMethodLabel: string;
+      tabPhoto: string;
+      tabHandwriting: string;
+      tabSmartForm: string;
+      uploadHeading: string;
+      uploadSub: string;
+      cameraBtn: string;
+      chooseFileBtn: string;
     };
     userReview: {
       title: string;
@@ -159,6 +169,10 @@ export interface UiDictionary {
       tabWorker: string;
       openServerHtml: string;
       printPdf: string;
+      stagedEmailWarning: string;
+      createDraftHeading: string;
+      createDraftBtn: string;
+      allReportsHeading: string;
     };
     adminSettings: {
       title: string;
@@ -255,6 +269,16 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftDay: 'กะเช้า (06–18)',
         shiftNight: 'กะดึก (18–06)',
         viewPendingDrafts: 'ดูร่างที่รอส่ง',
+        zoneGroupLabel: 'กลุ่มพื้นที่ (ตามลำดับแท่น)',
+        subAreaLabel: 'จุดปฏิบัติงานย่อย (รหัสพื้นที่เดียวทั้ง 3 ภาษา)',
+        inputMethodLabel: 'วิธีบันทึกข้อมูล (รับ 1 บัตรต่อรายการ)',
+        tabPhoto: 'ภาพถ่าย / ไฟล์',
+        tabHandwriting: 'ลายมือบนจอ',
+        tabSmartForm: 'Smart Form',
+        uploadHeading: 'ถ่ายภาพบัตร SOC หรืออัปโหลดไฟล์ (JPG / PNG / PDF)',
+        uploadSub: 'ระบบบีบอัดภาพอัตโนมัติเพื่อประหยัดสัญญาณบนแท่น · เก็บภาพในพื้นที่ส่วนตัว (Private Storage)',
+        cameraBtn: 'ถ่ายภาพจากกล้อง',
+        chooseFileBtn: 'เลือกไฟล์ / PDF',
       },
       userReview: {
         title: '03. ตรวจสอบและยืนยันต้นฉบับโดยผู้เขียน',
@@ -291,6 +315,11 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         tabWorker: 'คิวงาน Worker & ระบบเชื่อมต่อ',
         openServerHtml: 'เปิด HTML จากเซิร์ฟเวอร์',
         printPdf: 'พิมพ์ / บันทึก PDF',
+        stagedEmailWarning:
+          'โหมดจำลองการส่งอีเมล (Staged Mode — T06 Safety Guard): ระบบยังไม่ได้เปิดส่งอีเมลจริง กรุณาตั้งค่า RESEND_API_KEY, EMAIL_FROM และ EMAIL_SENDING_ENABLED=true ใน Railway (SOC_V.1 → Variables) เพื่อส่งอีเมลจริง',
+        createDraftHeading: 'สร้างชุดรายงานใหม่จากบัตรที่รับรองแล้ว',
+        createDraftBtn: 'สร้างร่าง',
+        allReportsHeading: 'ชุดรายงานทั้งหมด',
       },
       adminSettings: {
         title: 'ตั้งค่าระบบ คลังศัพท์ SSHE พื้นที่ และสิทธิ์บัญชี',
@@ -385,6 +414,16 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftDay: 'Day (06–18)',
         shiftNight: 'Night (18–06)',
         viewPendingDrafts: 'View Pending Drafts',
+        zoneGroupLabel: 'Area Zone Group',
+        subAreaLabel: 'Work Sub-Area (Unified ID across TH/EN/MS)',
+        inputMethodLabel: 'Capture Method (1 Card per Submission)',
+        tabPhoto: 'Photo / File',
+        tabHandwriting: 'Handwriting',
+        tabSmartForm: 'Smart Form',
+        uploadHeading: 'Snap SOC Card Photo or Upload File (JPG / PNG / PDF)',
+        uploadSub: 'Auto-compressed for offshore bandwidth · Stored securely in Private Storage',
+        cameraBtn: 'Take Photo',
+        chooseFileBtn: 'Choose File / PDF',
       },
       userReview: {
         title: '03. Author Original Text Verification',
@@ -421,6 +460,11 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         tabWorker: 'Worker Queue & Integrations',
         openServerHtml: 'Open Server HTML',
         printPdf: 'Print / Save PDF',
+        stagedEmailWarning:
+          'Staged Email Mode (T06 Safety Guard): External email delivery is currently disabled. Configure RESEND_API_KEY, EMAIL_FROM, and EMAIL_SENDING_ENABLED=true in Railway (SOC_V.1 → Variables) to send live emails.',
+        createDraftHeading: 'Create New Report Package from Approved Cards',
+        createDraftBtn: 'Create Draft',
+        allReportsHeading: 'All Report Packages',
       },
       adminSettings: {
         title: 'System Settings, SSHE Glossary, Locations & Accounts',
@@ -515,6 +559,16 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftDay: '日勤 (06–18)',
         shiftNight: '夜勤 (18–06)',
         viewPendingDrafts: '未送信の下書きを見る',
+        zoneGroupLabel: 'エリア区分',
+        subAreaLabel: '作業サブエリア（3言語共通コード）',
+        inputMethodLabel: '記録方法（1件につきカード1枚）',
+        tabPhoto: '写真 / ファイル',
+        tabHandwriting: '手書き入力',
+        tabSmartForm: 'スマート入力',
+        uploadHeading: 'SOCカードの撮影またはファイル選択 (JPG / PNG / PDF)',
+        uploadSub: '海上通信向けに自動圧縮 · プライベートストレージに安全保存',
+        cameraBtn: 'カメラで撮影',
+        chooseFileBtn: 'ファイル / PDF選択',
       },
       userReview: {
         title: '03. 作成者による原本テキスト確認',
@@ -551,6 +605,11 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         tabWorker: 'ワーカーキュー・外部連携',
         openServerHtml: 'サーバーHTMLを開く',
         printPdf: '印刷 / PDF保存',
+        stagedEmailWarning:
+          'メール送信テストモード（T06安全ガード稼働中）：外部メール送信は現在無効です。実送信するにはRailway（SOC_V.1 → Variables）でRESEND_API_KEY、EMAIL_FROM、EMAIL_SENDING_ENABLED=trueを設定してください。',
+        createDraftHeading: '承認済みカードから新規レポート作成',
+        createDraftBtn: '下書き作成',
+        allReportsHeading: 'すべてのレポート',
       },
       adminSettings: {
         title: 'システム設定・SSHE用語集・エリア・アカウント管理',

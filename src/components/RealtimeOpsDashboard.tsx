@@ -455,9 +455,20 @@ export default function RealtimeOpsDashboard({
   useEffect(() => {
     if (intervalSec === 0) return;
     const id = window.setInterval(() => {
-      void fetchRealtime(false);
+      if (document.visibilityState === 'visible') {
+        void fetchRealtime(false);
+      }
     }, intervalSec * 1000);
-    return () => window.clearInterval(id);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchRealtime(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [intervalSec, fetchRealtime]);
 
   const todayIso = useMemo(

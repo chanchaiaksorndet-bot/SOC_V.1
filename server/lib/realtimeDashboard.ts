@@ -95,7 +95,24 @@ export function countByKey(
     .sort((a, b) => b.count - a.count);
 }
 
+const modulesAggCache = new Map<string, ReturnType<typeof computeModulesAggregation>>();
+
 export function buildModulesAggregation(params: {
+  feed: SheetsLiveFeed;
+  siteFilter: string;
+  shiftFilter: string;
+  todayIso: string;
+}) {
+  const cacheKey = `${params.feed.synced_at}|${params.feed.source}|${params.siteFilter}|${params.shiftFilter}|${params.todayIso}`;
+  const cached = modulesAggCache.get(cacheKey);
+  if (cached) return cached;
+  const computed = computeModulesAggregation(params);
+  if (modulesAggCache.size > 40) modulesAggCache.clear();
+  modulesAggCache.set(cacheKey, computed);
+  return computed;
+}
+
+function computeModulesAggregation(params: {
   feed: SheetsLiveFeed;
   siteFilter: string;
   shiftFilter: string;

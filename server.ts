@@ -25,6 +25,7 @@ import {
 } from './server/lib/jobs.ts';
 import { getStorageBackendName } from './server/lib/storage.ts';
 import { requireAuthenticatedIfEnabled } from './server/middleware/actor.ts';
+import { gzipCompressionMiddleware } from './server/middleware/compress.ts';
 import { createAuthRouter } from './server/routes/auth.ts';
 import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
 import { createFilesRouter } from './server/routes/files.ts';
@@ -124,6 +125,7 @@ async function createServer() {
   const isProd = process.env.NODE_ENV === 'production';
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(gzipCompressionMiddleware(1024));
   app.use(express.json({ limit: '12mb' }));
 
   // Baseline HTTP security headers
@@ -362,8 +364,23 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

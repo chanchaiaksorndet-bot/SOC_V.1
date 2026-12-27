@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -157,6 +158,12 @@ export function createTelemetryRouter(): Router {
   const router = Router();
   router.use(requireDatabase);
 
+  // Short-lived micro-cache (3s) to coalesce concurrent real-time dashboard polls
+  const realtimeCache = new Map<
+    string,
+    { expiresAt: number; etag: string; payload: Record<string, unknown> }
+  >();
+
   // GET /api/telemetry/kpi — Server-computed AI & System KPIs from PostgreSQL (Blueprint Page 7 & 8)
   router.get('/kpi', async (req, res) => {
     const actor = resolveActor(req);
@@ -293,6 +300,19 @@ export function createTelemetryRouter(): Router {
     const effectiveShift =
       requestedShift === 'Day' || requestedShift === 'Night' ? requestedShift : 'ALL';
     const forceRefresh = req.query.refresh === '1';
+    const cacheKey = `${effectiveSite}|${effectiveShift}`;
+
+    if (!forceRefresh) {
+      const hit = realtimeCache.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) {
+        res.setHeader('ETag', hit.etag);
+        res.setHeader('Cache-Control', 'private, no-cache');
+        if (req.headers['if-none-match'] === hit.etag) {
+          return res.status(304).end();
+        }
+        return res.json(hit.payload);
+      }
+    }
 
     const db = getDb();
     const [cardRows, actRows, queueStats, sheetsFeed] = await Promise.all([
@@ -319,8 +339,9 @@ export function createTelemetryRouter(): Router {
         })
         .from(socCards)
         .where(effectiveSite !== 'ALL' ? eq(socCards.siteId, effectiveSite) : undefined)
-        .orderBy(desc(socCards.observedAt)),
-      db.select().from(actionItems),
+        .orderBy(desc(socCards.observedAt))
+        .limit(1000),
+      db.select().from(actionItems).limit(1000),
       getQueueStats(),
       getRealtimeSheetsFeed(forceRefresh),
     ]);
@@ -376,7 +397,7 @@ export function createTelemetryRouter(): Router {
       todayIso,
     });
 
-    return res.json({
+    const payload = {
       server_time: new Date().toISOString(),
       db_latency_ms: dbLatencyMs,
       filters: { site: effectiveSite, shift: effectiveShift },
@@ -419,7 +440,35 @@ export function createTelemetryRouter(): Router {
         })),
       },
       modules,
+    };
+
+    const fingerprint = crypto
+      .createHash('sha1')
+      .update(
+        JSON.stringify({
+          soc: payload.soc_live,
+          ptw: modules.ptw.total,
+          pending: modules.soc_pending.total,
+          audit: modules.audit_list.total,
+          synced: modules.sheets_synced_at,
+        })
+      )
+      .digest('hex')
+      .slice(0, 16);
+    const etag = `W/"rt-${fingerprint}"`;
+    if (realtimeCache.size > 20) realtimeCache.clear();
+    realtimeCache.set(cacheKey, {
+      expiresAt: Date.now() + 3_000,
+      etag,
+      payload,
     });
+
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    if (!forceRefresh && req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+    return res.json(payload);
   });
 
   return router;

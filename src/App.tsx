@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import {
   BarChart3,
   CheckSquare,
@@ -23,14 +23,15 @@ import { DEMO_USERS } from './data/seedData';
 import { fetchApiHealth, getStoredPasscode, setStoredPasscode } from './lib/api';
 import { LanguageSwitcher, UiLanguageProvider, useUiLanguage } from './lib/i18n';
 import type { RoutePath } from './types/soc';
-import UserCreatePage from './pages/UserCreatePage';
-import UserReviewPage from './pages/UserReviewPage';
-import UserHistoryPage from './pages/UserHistoryPage';
-import AdminReviewPage from './pages/AdminReviewPage';
-import AdminReportsPage from './pages/AdminReportsPage';
-import AdminSettingsPage from './pages/AdminSettingsPage';
-import DashboardPage from './pages/DashboardPage';
 import ErrorBoundary from './components/ErrorBoundary';
+
+const UserCreatePage = lazy(() => import('./pages/UserCreatePage'));
+const UserReviewPage = lazy(() => import('./pages/UserReviewPage'));
+const UserHistoryPage = lazy(() => import('./pages/UserHistoryPage'));
+const AdminReviewPage = lazy(() => import('./pages/AdminReviewPage'));
+const AdminReportsPage = lazy(() => import('./pages/AdminReportsPage'));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 
 interface NavItem {
   path: RoutePath;
@@ -365,13 +366,21 @@ function WorkspaceShell() {
               </button>
             </div>
           )}
-          {route === '/user/create' && <UserCreatePage />}
-          {route === '/user/review' && <UserReviewPage />}
-          {route === '/user/history' && <UserHistoryPage />}
-          {route === '/admin/review' && <AdminReviewPage />}
-          {route === '/admin/reports' && <AdminReportsPage />}
-          {route === '/admin/settings' && <AdminSettingsPage />}
-          {route === '/dashboard' && <DashboardPage />}
+          <Suspense
+            fallback={
+              <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500 animate-pulse">
+                Loading SMART SOC module...
+              </div>
+            }
+          >
+            {route === '/user/create' && <UserCreatePage />}
+            {route === '/user/review' && <UserReviewPage />}
+            {route === '/user/history' && <UserHistoryPage />}
+            {route === '/admin/review' && <AdminReviewPage />}
+            {route === '/admin/reports' && <AdminReportsPage />}
+            {route === '/admin/settings' && <AdminSettingsPage />}
+            {route === '/dashboard' && <DashboardPage />}
+          </Suspense>
         </main>
       </div>
 

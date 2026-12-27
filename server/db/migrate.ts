@@ -78,15 +78,32 @@ export async function ensureDatabaseReady(): Promise<void> {
   // Always ensure pilot user accounts exist on a newly migrated DB
   await ensurePilotUsersSeeded();
 
-  // Sync updated SSHE Officer display name across existing PostgreSQL records (idempotent)
+  // Ensure performance composite & partial indexes exist (idempotent)
+  await Promise.all([
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_soc_cards_site_observed ON soc_cards (site_id, observed_at DESC)`),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_action_items_status_due ON action_items (status, due_date)`),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_soc_revisions_soc_id_seq ON soc_revisions (soc_id, id)`),
+    db.execute(
+      sql`CREATE INDEX IF NOT EXISTS idx_background_jobs_claim ON background_jobs (priority DESC, created_at ASC, next_run_at) WHERE status = 'queued'`
+    ),
+  ]);
+
+  // Sync updated SSHE Officer display name only if legacy names still exist (avoids 4 table scans per restart)
   const legacyReviewerNames = ['นภาวรรณ ศรีสุข (SSHE Officer)', 'Chanchai Aksorndet'];
   const updatedReviewerName = 'Chanchai Aksorndet HSE Team Lead';
-  await Promise.all([
-    db.update(users).set({ name: updatedReviewerName }).where(inArray(users.name, legacyReviewerNames)),
-    db.update(socCards).set({ reviewerName: updatedReviewerName }).where(inArray(socCards.reviewerName, legacyReviewerNames)),
-    db.update(socRevisions).set({ actor: updatedReviewerName }).where(inArray(socRevisions.actor, legacyReviewerNames)),
-    db.update(actionItems).set({ verifiedBy: updatedReviewerName }).where(inArray(actionItems.verifiedBy, legacyReviewerNames)),
-  ]);
+  const legacyCheck = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.name, legacyReviewerNames))
+    .limit(1);
+  if (legacyCheck.length > 0) {
+    await Promise.all([
+      db.update(users).set({ name: updatedReviewerName }).where(inArray(users.name, legacyReviewerNames)),
+      db.update(socCards).set({ reviewerName: updatedReviewerName }).where(inArray(socCards.reviewerName, legacyReviewerNames)),
+      db.update(socRevisions).set({ actor: updatedReviewerName }).where(inArray(socRevisions.actor, legacyReviewerNames)),
+      db.update(actionItems).set({ verifiedBy: updatedReviewerName }).where(inArray(actionItems.verifiedBy, legacyReviewerNames)),
+    ]);
+  }
 
   // Seed pilot dataset automatically only on a fresh empty database
   const existingLocs = await db

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import zlib from 'zlib';
+import type { Request, Response } from 'express';
+import { gzipCompressionMiddleware } from './middleware/compress.ts';
 import {
   escapeHtml,
   mapEmailWebhookStatus,
@@ -210,4 +213,37 @@ test('realtimeDashboard aggregates 200-row PTW, SOC Pending Item, and Audit List
   assert.equal(agg.audit_list.total, 200);
   assert.ok(agg.ptw.by_type.length >= 5);
   assert.ok(agg.audit_list.compliance_pct > 0);
+});
+
+test('gzipCompressionMiddleware compresses large JSON payloads and skips small payloads', () => {
+  const mw = gzipCompressionMiddleware(512);
+  const headers = new Map<string, string>();
+  let sentBody: unknown = null;
+
+  const mockReq = {
+    method: 'GET',
+    headers: { 'accept-encoding': 'gzip, deflate, br' },
+  } as unknown as Request;
+
+  const mockRes = {
+    headersSent: false,
+    statusCode: 200,
+    setHeader: (k: string, v: string) => headers.set(k.toLowerCase(), String(v)),
+    getHeader: (k: string) => headers.get(k.toLowerCase()),
+    vary: (v: string) => headers.set('vary', v),
+    send: function (body: unknown) {
+      sentBody = body;
+      return this;
+    },
+  } as unknown as Response;
+
+  mw(mockReq, mockRes, () => {});
+  const largePayload = JSON.stringify({ rows: Array.from({ length: 80 }, (_, i) => ({ id: i, text: 'Offshore SSHE observation' })) });
+  mockRes.setHeader('Content-Type', 'application/json; charset=utf-8');
+  mockRes.send(largePayload);
+
+  assert.equal(headers.get('content-encoding'), 'gzip');
+  assert.ok(Buffer.isBuffer(sentBody));
+  assert.ok((sentBody as Buffer).byteLength < Buffer.byteLength(largePayload) * 0.4);
+  assert.equal(zlib.gunzipSync(sentBody as Buffer).toString('utf8'), largePayload);
 });

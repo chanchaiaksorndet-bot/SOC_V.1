@@ -70,7 +70,8 @@ export function createMetaRouter(): Router {
         .select()
         .from(socCards)
         .where(cardConditions.length > 0 ? and(...cardConditions) : undefined)
-        .orderBy(desc(socCards.observedAt));
+        .orderBy(desc(socCards.observedAt))
+        .limit(500);
 
       const socIds = cardRows.map((c) => c.socId);
       const [revRows, actRows, rptRows, evRows] = await Promise.all([
@@ -87,7 +88,7 @@ export function createMetaRouter(): Router {
               .from(reportPackages)
               .where(actor.siteId !== 'ALL' ? eq(reportPackages.siteId, actor.siteId) : undefined)
               .orderBy(desc(reportPackages.createdAt)),
-        db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(200),
+        db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(100),
       ]);
 
       const revMap = new Map<string, typeof revRows>();

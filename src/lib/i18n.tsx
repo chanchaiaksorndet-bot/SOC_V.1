@@ -230,7 +230,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
-        realtimeTitle: 'แดชบอร์ด Real-time (SOC · PTW · Pending · Audit)',
+        realtimeTitle: 'SSHE Operations Performance',
         ssheTitle: 'แดชบอร์ดปฏิบัติการ SSHE (SSHE Operations)',
         aiTitle: 'แดชบอร์ดประสิทธิภาพ AI และระบบ (AI & System KPI)',
         scopeLabel: 'ขอบเขต',
@@ -360,7 +360,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
-        realtimeTitle: 'Real-Time Offshore SSHE Control Center (SOC · PTW · Audit)',
+        realtimeTitle: 'SSHE Operations Performance',
         ssheTitle: 'SSHE Operations Dashboard',
         aiTitle: 'AI & System Performance Dashboard',
         scopeLabel: 'Scope',
@@ -490,7 +490,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
-        realtimeTitle: 'リアルタイムSSHE運用コントロールセンター（SOC・PTW・監査）',
+        realtimeTitle: 'SSHE Operations Performance',
         ssheTitle: 'SSHE運用ダッシュボード',
         aiTitle: 'AI・システムパフォーマンスKPI',
         scopeLabel: '対象範囲',

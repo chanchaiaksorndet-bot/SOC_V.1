@@ -18,6 +18,7 @@ import {
   type SSHECategory,
   type SeverityLevel,
 } from '../types/soc';
+import { apiUrl, getApiHeaders } from '../lib/api';
 import { formatThaiDateTime, hasNegationMismatch } from '../lib/cer';
 
 type QueueFilter = 'pending' | 'approved' | 'returned' | 'all';
@@ -142,9 +143,9 @@ export default function AdminReviewPage() {
     setRetranslating(true);
     setBanner(null);
     try {
-      const res = await fetch('/api/ai/translate', {
+      const res = await fetch(apiUrl('/api/ai/translate'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiHeaders(),
         body: JSON.stringify({
           confirmed_text: currentCard.confirmed_text || currentCard.raw_text,
           immediate_action: currentCard.immediate_action,

@@ -27,6 +27,7 @@ import {
   buildInitialCards,
   buildInitialReports,
 } from '../data/seedData';
+import { apiUrl, getApiHeaders } from '../lib/api';
 import {
   computeOffshoreReportDate,
   computeReportApprovalHash,
@@ -316,9 +317,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     if (payload.runAiOcr && payload.image_data_url && payload.input_method !== 'smart_form') {
       const t0 = Date.now();
       try {
-        const res = await fetch('/api/ai/ocr', {
+        const res = await fetch(apiUrl('/api/ai/ocr'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: getApiHeaders(),
           body: JSON.stringify({
             imageDataUrl: payload.image_data_url,
             language: payload.language,
@@ -420,9 +421,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     }
     const t0 = Date.now();
     try {
-      const res = await fetch('/api/ai/ocr', {
+      const res = await fetch(apiUrl('/api/ai/ocr'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiHeaders(),
         body: JSON.stringify({
           imageDataUrl: card.image_data_url,
           language: card.language,
@@ -519,9 +520,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
 
     const t0 = Date.now();
     try {
-      const res = await fetch('/api/ai/translate', {
+      const res = await fetch(apiUrl('/api/ai/translate'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getApiHeaders(),
         body: JSON.stringify({
           confirmed_text,
           immediate_action,

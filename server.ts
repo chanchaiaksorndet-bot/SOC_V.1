@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import express from 'express';
 import path from 'path';
@@ -12,6 +13,15 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT || 3000);
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const API_ACCESS_PASSCODE = (process.env.API_ACCESS_PASSCODE || '').trim();
+const AI_RATE_LIMIT_MAX = Math.max(1, Number(process.env.AI_RATE_LIMIT_MAX || 30));
+const AI_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60_000));
+const ALLOWED_ORIGINS = new Set(
+  (process.env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+);
 
 const ALLOWED_OCR_MIME_TYPES = new Set([
   'image/jpeg',
@@ -21,6 +31,48 @@ const ALLOWED_OCR_MIME_TYPES = new Set([
   'image/heif',
   'application/pdf',
 ]);
+
+// Sliding-window in-memory rate limiter per client IP for /api/ai/*
+const aiRateBuckets = new Map<string, number[]>();
+
+function isValidPasscode(provided: string): boolean {
+  if (!API_ACCESS_PASSCODE) return true;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(API_ACCESS_PASSCODE, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+function checkAiRateLimit(ip: string): { allowed: boolean; retryAfterSec: number; remaining: number } {
+  const now = Date.now();
+  const cutoff = now - AI_RATE_LIMIT_WINDOW_MS;
+  const timestamps = (aiRateBuckets.get(ip) || []).filter((t) => t > cutoff);
+
+  if (timestamps.length >= AI_RATE_LIMIT_MAX) {
+    const oldest = timestamps[0] || now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + AI_RATE_LIMIT_WINDOW_MS - now) / 1000));
+    aiRateBuckets.set(ip, timestamps);
+    return { allowed: false, retryAfterSec, remaining: 0 };
+  }
+
+  timestamps.push(now);
+  aiRateBuckets.set(ip, timestamps);
+
+  // Prune stale IP buckets occasionally to bound memory
+  if (aiRateBuckets.size > 1000) {
+    for (const [k, list] of aiRateBuckets.entries()) {
+      const fresh = list.filter((t) => t > cutoff);
+      if (fresh.length === 0) aiRateBuckets.delete(k);
+      else aiRateBuckets.set(k, fresh);
+    }
+  }
+
+  return {
+    allowed: true,
+    retryAfterSec: 0,
+    remaining: Math.max(0, AI_RATE_LIMIT_MAX - timestamps.length),
+  };
+}
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -44,7 +96,50 @@ function estimateCostThb(inputChars: number, outputChars: number, hasImage: bool
 
 async function createServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '12mb' }));
+
+  // CORS support for split Vercel (Frontend) + Railway (Backend) deployments
+  app.use('/api', (req, res, next) => {
+    const origin = (req.headers.origin || '').replace(/\/+$/, '');
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Passcode');
+      res.setHeader('Access-Control-Max-Age', '600');
+    }
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(origin && !ALLOWED_ORIGINS.has(origin) && ALLOWED_ORIGINS.size > 0 ? 403 : 204);
+    }
+    return next();
+  });
+
+  // Passcode Gate + Rate Limit middleware for AI endpoints (/api/ai/*)
+  app.use('/api/ai', (req, res, next) => {
+    if (API_ACCESS_PASSCODE) {
+      const provided = String(req.headers['x-api-passcode'] || '').trim();
+      if (!isValidPasscode(provided)) {
+        return res.status(401).json({
+          error: 'ต้องระบุรหัสผ่านสิทธิ์ใช้งาน AI (X-API-Passcode) ให้ถูกต้องก่อนเรียกใช้บริการ',
+          code: 'PASSCODE_REQUIRED',
+        });
+      }
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const rate = checkAiRateLimit(clientIp);
+    res.setHeader('X-RateLimit-Limit', String(AI_RATE_LIMIT_MAX));
+    res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        error: `เรียกใช้บริการ AI เกินอัตราที่กำหนด (${AI_RATE_LIMIT_MAX} ครั้ง/${Math.round(AI_RATE_LIMIT_WINDOW_MS / 1000)} วินาที) กรุณารอ ${rate.retryAfterSec} วินาทีแล้วลองใหม่`,
+        code: 'RATE_LIMITED',
+      });
+    }
+    return next();
+  });
 
   app.get('/api/health', (_req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -53,6 +148,9 @@ async function createServer() {
       service: 'smart-soc-platform',
       model: MODEL_NAME,
       ai_configured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+      passcode_required: Boolean(API_ACCESS_PASSCODE),
+      cors_origins_count: ALLOWED_ORIGINS.size,
+      rate_limit: { max: AI_RATE_LIMIT_MAX, window_ms: AI_RATE_LIMIT_WINDOW_MS },
       timestamp: new Date().toISOString(),
     });
   });
@@ -84,8 +182,9 @@ async function createServer() {
       }
 
       const ai = getAiClient();
-      const glossaryText = Array.isArray(glossary) && glossary.length > 0
-        ? glossary.map((g) => `- ${g.term}: TH="${g.th}", EN="${g.en}", MS="${g.ms}"`).join('\n')
+      const safeGlossary = Array.isArray(glossary) ? glossary.slice(0, 100) : [];
+      const glossaryText = safeGlossary.length > 0
+        ? safeGlossary.map((g) => `- ${g.term}: TH="${g.th}", EN="${g.en}", MS="${g.ms}"`).join('\n')
         : '- sling, shackle, derrick, LOTO, PTW, BOP, H2S';
 
       const systemInstruction = [
@@ -215,10 +314,14 @@ async function createServer() {
       if (!confirmed_text || !confirmed_text.trim()) {
         return res.status(400).json({ error: 'ไม่มีข้อความที่ยืนยันแล้วสำหรับแปลภาษา' });
       }
+      if (confirmed_text.length > 5000 || immediate_action.length > 1000) {
+        return res.status(400).json({ error: 'ข้อความยาวเกินกำหนด (ข้อสังเกตสูงสุด 5,000 อักษร)' });
+      }
 
       const ai = getAiClient();
-      const glossaryText = Array.isArray(glossary) && glossary.length > 0
-        ? glossary
+      const safeGlossary = Array.isArray(glossary) ? glossary.slice(0, 100) : [];
+      const glossaryText = safeGlossary.length > 0
+        ? safeGlossary
             .map((g) => `- ${g.term}: TH="${g.th}" -> EN="${g.en}" (MS="${g.ms}")${g.context ? ` [${g.context}]` : ''}`)
             .join('\n')
         : '- sling -> sling, shackle -> shackle, derrick -> derrick';

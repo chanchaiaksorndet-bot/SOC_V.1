@@ -1,0 +1,63 @@
+const PASSCODE_STORAGE_KEY = 'smart_soc_api_passcode_v1';
+
+/**
+ * Base URL for API calls.
+ * - Empty string ("") when deployed together on Railway or running locally.
+ * - Set VITE_API_BASE_URL (e.g. "https://soc-api.up.railway.app") when deploying
+ *   the frontend separately on Vercel and the API on Railway.
+ */
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
+export function apiUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE_URL}${normalized}`;
+}
+
+export function getStoredPasscode(): string {
+  try {
+    return sessionStorage.getItem(PASSCODE_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredPasscode(code: string): void {
+  try {
+    const trimmed = code.trim();
+    if (trimmed) {
+      sessionStorage.setItem(PASSCODE_STORAGE_KEY, trimmed);
+    } else {
+      sessionStorage.removeItem(PASSCODE_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getApiHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const passcode = getStoredPasscode();
+  if (passcode) {
+    headers['X-API-Passcode'] = passcode;
+  }
+  return headers;
+}
+
+export interface ApiHealthInfo {
+  status: string;
+  model?: string;
+  ai_configured?: boolean;
+  passcode_required?: boolean;
+}
+
+export async function fetchApiHealth(): Promise<ApiHealthInfo | null> {
+  try {
+    const res = await fetch(apiUrl('/api/health'));
+    if (!res.ok) return null;
+    return (await res.json()) as ApiHealthInfo;
+  } catch {
+    return null;
+  }
+}

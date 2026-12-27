@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
   CheckSquare,
@@ -6,6 +6,7 @@ import {
   FilePlus2,
   FileSpreadsheet,
   History,
+  KeyRound,
   Menu,
   Plus,
   Settings,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { SocProvider, useSocStore } from './context/SocStore';
 import { DEMO_USERS } from './data/seedData';
+import { fetchApiHealth, getStoredPasscode, setStoredPasscode } from './lib/api';
 import type { RoutePath } from './types/soc';
 import UserCreatePage from './pages/UserCreatePage';
 import UserReviewPage from './pages/UserReviewPage';
@@ -66,6 +68,20 @@ function WorkspaceShell() {
   } = useSocStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [passcodeRequired, setPasscodeRequired] = useState(false);
+  const [apiPasscode, setApiPasscode] = useState(() => getStoredPasscode());
+
+  useEffect(() => {
+    let active = true;
+    fetchApiHealth().then((info) => {
+      if (active && info?.passcode_required) {
+        setPasscodeRequired(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const pendingConfirmCount = cards.filter(
     (c) => (c.status === '03_pending_confirm' || c.status === '05_returned') && canAccessCard(c).allowed
@@ -180,6 +196,26 @@ function WorkspaceShell() {
             </span>
           </span>
         </button>
+
+        {passcodeRequired && (
+          <div>
+            <label htmlFor="ai-passcode" className="flex items-center gap-1 text-[11px] text-amber-300 mb-1">
+              <KeyRound className="w-3 h-3" />
+              รหัสผ่านสิทธิ์ AI (Passcode)
+            </label>
+            <input
+              id="ai-passcode"
+              type="password"
+              value={apiPasscode}
+              onChange={(e) => {
+                setApiPasscode(e.target.value);
+                setStoredPasscode(e.target.value);
+              }}
+              placeholder="กรอกรหัสผ่านทีมทดสอบ"
+              className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

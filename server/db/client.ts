@@ -17,13 +17,17 @@ export function getPool(): Pool {
   }
   if (!poolInstance) {
     const connectionString = process.env.DATABASE_URL!.trim();
+    const isPrivateHost =
+      connectionString.includes('localhost') ||
+      connectionString.includes('127.0.0.1') ||
+      connectionString.includes('.railway.internal');
     const useSsl =
       process.env.PGSSLMODE === 'require' ||
-      (process.env.NODE_ENV === 'production' && !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1'));
+      (process.env.NODE_ENV === 'production' && !isPrivateHost);
 
     poolInstance = new Pool({
       connectionString,
-      max: Number(process.env.DB_POOL_MAX || 10),
+      max: Number(process.env.DB_POOL_MAX || 20),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
       ssl: useSsl ? { rejectUnauthorized: false } : undefined,

@@ -212,25 +212,71 @@ export function createCardsRouter(): Router {
 
     const body = parsed.data;
     const db = getDb();
+    const now = new Date();
+    const observedIso = body.observed_at || now.toISOString();
+    const reportDate = computeOffshoreReportDate(observedIso, body.shift);
+    const yymm = reportDate.slice(2, 4) + reportDate.slice(5, 7);
+    const shortRand = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const socId = `SOC-${yymm}-${shortRand}`;
+    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const rawText = body.raw_text.trim();
+    const negations = detectNegationTerms(rawText);
 
-    // T03 Idempotency check by unique client_id
-    const [existing] = await db
-      .select()
-      .from(socCards)
-      .where(eq(socCards.clientId, body.client_id))
-      .limit(1);
+    // Atomic single-roundtrip idempotent insert (eliminates pre-SELECT race & reduces latency)
+    const insertedRows = await db
+      .insert(socCards)
+      .values({
+        socId,
+        clientId: body.client_id,
+        siteId,
+        locationId: body.location_id,
+        shift: body.shift,
+        reportDate,
+        observedAt: new Date(observedIso),
+        submittedAt: now,
+        authorId: actor.id,
+        authorName: actor.name,
+        language: body.language,
+        inputMethod: body.input_method,
+        status: body.async_ocr && body.file_id ? '02_received' : '03_pending_confirm',
+        fileId: body.file_id ?? null,
+        fileCount: body.file_count,
+        rawText,
+        confirmedText: rawText,
+        immediateAction: body.immediate_action.trim(),
+        modelVersion: body.model_version ?? null,
+        illegibleFlag: Boolean(body.illegible_flag),
+        blurWarning: Boolean(body.blur_warning),
+        negationAlert: negations,
+        revision: 1,
+        syncStatus: 'not_queued',
+        syncAttempts: 0,
+      })
+      .onConflictDoNothing({ target: socCards.clientId })
+      .returning();
 
-    if (existing) {
+    // T03 Idempotency hit: client_id already existed in PostgreSQL
+    if (insertedRows.length === 0) {
+      const [existing] = await db
+        .select()
+        .from(socCards)
+        .where(eq(socCards.clientId, body.client_id))
+        .limit(1);
+
+      if (!existing) {
+        return res.status(500).json({ error: 'ไม่สามารถตรวจสอบบัตรเดิมได้ กรุณาลองใหม่' });
+      }
       const access = assertCardAccess(actor, existing);
       if (!access.allowed) {
         return res.status(403).json({ error: access.reason, code: 'RBAC_FORBIDDEN' });
       }
-      await recordSystemEvent(db, {
+      void recordSystemEvent(db, {
         actor: actor.id,
         event_type: 'idempotent_hit',
         soc_id: existing.socId,
         duration_ms: Date.now() - startedAt,
-      });
+      }).catch(() => undefined);
+
       const history = await db
         .select()
         .from(socRevisions)
@@ -242,49 +288,9 @@ export function createCardsRouter(): Router {
       });
     }
 
-    const now = new Date();
-    const observedIso = body.observed_at || now.toISOString();
-    const reportDate = computeOffshoreReportDate(observedIso, body.shift);
-    const yymm = reportDate.slice(2, 4) + reportDate.slice(5, 7);
-    const shortRand = crypto.randomBytes(2).toString('hex').toUpperCase();
-    const socId = `SOC-${yymm}-${shortRand}`;
-    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
-    const rawText = body.raw_text.trim();
-    const negations = detectNegationTerms(rawText);
-
-    const created = await db.transaction(async (tx) => {
-      const [inserted] = await tx
-        .insert(socCards)
-        .values({
-          socId,
-          clientId: body.client_id,
-          siteId,
-          locationId: body.location_id,
-          shift: body.shift,
-          reportDate,
-          observedAt: new Date(observedIso),
-          submittedAt: now,
-          authorId: actor.id,
-          authorName: actor.name,
-          language: body.language,
-          inputMethod: body.input_method,
-          status: body.async_ocr && body.file_id ? '02_received' : '03_pending_confirm',
-          fileId: body.file_id ?? null,
-          fileCount: body.file_count,
-          rawText,
-          confirmedText: rawText,
-          immediateAction: body.immediate_action.trim(),
-          modelVersion: body.model_version ?? null,
-          illegibleFlag: Boolean(body.illegible_flag),
-          blurWarning: Boolean(body.blur_warning),
-          negationAlert: negations,
-          revision: 1,
-          syncStatus: 'not_queued',
-          syncAttempts: 0,
-        })
-        .returning();
-
-      const [rev] = await tx
+    const inserted = insertedRows[0];
+    const [revRows, , ocrJobResult] = await Promise.all([
+      db
         .insert(socRevisions)
         .values({
           socId,
@@ -294,39 +300,32 @@ export function createCardsRouter(): Router {
           note: `รับบัตรแล้ว (${body.input_method}) ออกรหัส ${socId}`,
           timestamp: now,
         })
-        .returning();
+        .returning(),
+      body.file_id
+        ? db.update(socFiles).set({ socId }).where(eq(socFiles.fileId, body.file_id))
+        : Promise.resolve(),
+      body.async_ocr && body.file_id
+        ? enqueueJob({
+            jobType: 'ocr_card',
+            socId,
+            siteId,
+            dedupeKey: `ocr_card:${socId}`,
+            priority: 5,
+          })
+        : Promise.resolve(null),
+    ]);
 
-      if (body.file_id) {
-        await tx
-          .update(socFiles)
-          .set({ socId })
-          .where(eq(socFiles.fileId, body.file_id));
-      }
-
-      return { card: inserted, history: [rev] };
-    });
-
-    await recordSystemEvent(db, {
+    // Non-blocking telemetry log so client gets SOC ID immediately
+    void recordSystemEvent(db, {
       actor: actor.id,
       event_type: 'card_submit',
       soc_id: socId,
       duration_ms: Date.now() - startedAt,
-    });
+    }).catch(() => undefined);
 
-    let queuedJobId: string | undefined;
-    if (body.async_ocr && body.file_id) {
-      const { job } = await enqueueJob({
-        jobType: 'ocr_card',
-        socId,
-        siteId,
-        dedupeKey: `ocr_card:${socId}`,
-        priority: 5,
-      });
-      queuedJobId = job.jobId;
-    }
-
+    const queuedJobId = ocrJobResult?.job.jobId;
     return res.status(queuedJobId ? 202 : 201).json({
-      card: mapCardToDto(created.card, created.history, actor),
+      card: mapCardToDto(inserted, revRows, actor),
       idempotent_hit: false,
       job_id: queuedJobId,
     });

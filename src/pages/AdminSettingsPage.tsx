@@ -1,12 +1,26 @@
-import React, { useState } from 'react';
-import { BookOpen, MapPin, Plus, RotateCcw, Shield, Trash2, Users } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, MapPin, Plus, RotateCcw, Shield, Trash2, UserPlus, Users } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
 import { DEMO_USERS } from '../data/seedData';
-import type { ReportCadence } from '../types/soc';
+import { apiUrl, getApiHeaders } from '../lib/api';
+import type { ReportCadence, ShiftCode, UserRole } from '../types/soc';
+
+interface DbUserDto {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  roleLabelTh: string;
+  siteId: string;
+  shift: ShiftCode;
+  isActive: boolean;
+  lastLoginAt?: string;
+}
 
 export default function AdminSettingsPage() {
   const {
     activeUser,
+    storageMode,
     glossary,
     locations,
     recipients,
@@ -39,6 +53,88 @@ export default function AdminSettingsPage() {
   const [recRole, setRecRole] = useState('');
   const [recEmail, setRecEmail] = useState('');
   const [recCadence, setRecCadence] = useState<ReportCadence>('Daily');
+
+  // Real PostgreSQL User Account Management (Phase 2)
+  const [dbUsers, setDbUsers] = useState<DbUserDto[]>([]);
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserRole, setNewUserRole] = useState<UserRole>('crew');
+  const [newUserSite, setNewUserSite] = useState('RIG-ALPHA');
+  const [newUserShift, setNewUserShift] = useState<ShiftCode>('Day');
+  const [newUserPassword, setNewUserPassword] = useState('');
+  const [accountNotice, setAccountNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const actorHeaders = useMemo(
+    () => getApiHeaders({ id: activeUser.id, name: activeUser.name, role: activeUser.role, siteId: activeUser.siteId }),
+    [activeUser.id, activeUser.name, activeUser.role, activeUser.siteId]
+  );
+
+  const loadDbUsers = async () => {
+    if (storageMode !== 'postgres') return;
+    try {
+      const res = await fetch(apiUrl('/api/auth/users'), { headers: actorHeaders, credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.users)) setDbUsers(data.users);
+      }
+    } catch {
+      // ignore network error
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'accounts' && storageMode === 'postgres') {
+      void loadDbUsers();
+    }
+  }, [tab, storageMode, activeUser.id]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccountNotice(null);
+    if (!newUserEmail.trim() || !newUserName.trim() || newUserPassword.length < 8) {
+      setAccountNotice({ type: 'error', text: 'กรุณากรอกอีเมล ชื่อ และรหัสผ่านอย่างน้อย 8 ตัวอักษร' });
+      return;
+    }
+    const res = await fetch(apiUrl('/api/auth/users'), {
+      method: 'POST',
+      headers: actorHeaders,
+      credentials: 'include',
+      body: JSON.stringify({
+        email: newUserEmail.trim(),
+        name: newUserName.trim(),
+        role: newUserRole,
+        site_id: newUserSite,
+        shift: newUserShift,
+        password: newUserPassword,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setAccountNotice({ type: 'error', text: data.error || 'สร้างบัญชีไม่สำเร็จ' });
+      return;
+    }
+    setNewUserEmail('');
+    setNewUserName('');
+    setNewUserPassword('');
+    setAccountNotice({ type: 'success', text: `สร้างบัญชี ${data.user.email} (${data.user.roleLabelTh}) ลง PostgreSQL เรียบร้อย` });
+    await loadDbUsers();
+  };
+
+  const handleToggleUserStatus = async (userId: string, nextActive: boolean) => {
+    const res = await fetch(apiUrl(`/api/auth/users/${encodeURIComponent(userId)}/status`), {
+      method: 'PATCH',
+      headers: actorHeaders,
+      credentials: 'include',
+      body: JSON.stringify({ is_active: nextActive }),
+    });
+    if (res.ok) {
+      setAccountNotice({
+        type: 'success',
+        text: nextActive ? 'เปิดใช้งานบัญชีแล้ว' : 'ระงับการใช้งานบัญชีแล้ว',
+      });
+      await loadDbUsers();
+    }
+  };
 
   if (activeUser.role !== 'sshe_admin' && activeUser.role !== 'it_settings') {
     return (
@@ -399,36 +495,158 @@ export default function AdminSettingsPage() {
 
       {/* Accounts & RBAC Policy Tab */}
       {tab === 'accounts' && (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 text-xs font-semibold text-slate-900">
-            ตารางบัญชีสาธิตและขอบเขตสิทธิ์ตามพิมพ์เขียวหน้า 3 (Separation of Duties & Multi-Rig Scope)
+        <div className="space-y-5">
+          {accountNotice && (
+            <div
+              className={`rounded-lg px-4 py-2.5 text-xs border ${
+                accountNotice.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                  : 'bg-red-50 border-red-200 text-red-950'
+              }`}
+            >
+              {accountNotice.text}
+            </div>
+          )}
+
+          {storageMode === 'postgres' && (
+            <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <UserPlus className="w-4 h-4 text-[#0F2942]" />
+                สร้างบัญชีผู้ใช้ใหม่ลง PostgreSQL (เข้ารหัสรหัสผ่านด้วย scrypt)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                <input
+                  type="email"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  placeholder="อีเมล (user@rig.local)"
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <input
+                  type="text"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
+                  placeholder="ชื่อ-สกุล / ตำแหน่ง"
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <select
+                  value={newUserRole}
+                  onChange={(e) => setNewUserRole(e.target.value as UserRole)}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                >
+                  <option value="crew">พนักงานหน้างาน (Crew)</option>
+                  <option value="sshe_reviewer">ผู้ตรวจ SSHE</option>
+                  <option value="sshe_admin">SSHE Admin</option>
+                  <option value="executive">ผู้บริหาร (OIM)</option>
+                  <option value="it_settings">IT Settings เท่านั้น</option>
+                </select>
+                <select
+                  value={newUserSite}
+                  onChange={(e) => setNewUserSite(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                >
+                  <option value="RIG-ALPHA">RIG-ALPHA</option>
+                  <option value="RIG-BRAVO">RIG-BRAVO</option>
+                  <option value="ALL">ALL</option>
+                </select>
+                <input
+                  type="password"
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  placeholder="รหัสผ่าน (≥ 8 ตัวอักษร)"
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-[#0F2942] text-white text-xs font-semibold py-1.5 hover:bg-[#163858]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  สร้างบัญชี
+                </button>
+              </div>
+              <div className="flex items-center gap-4 text-[11px] text-slate-500">
+                <span>กะเริ่มต้น:</span>
+                <label className="inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="new-user-shift"
+                    checked={newUserShift === 'Day'}
+                    onChange={() => setNewUserShift('Day')}
+                  />
+                  กะเช้า (Day)
+                </label>
+                <label className="inline-flex items-center gap-1 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="new-user-shift"
+                    checked={newUserShift === 'Night'}
+                    onChange={() => setNewUserShift('Night')}
+                  />
+                  กะดึก (Night)
+                </label>
+              </div>
+            </form>
+          )}
+
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 text-xs font-semibold text-slate-900">
+              {storageMode === 'postgres' && dbUsers.length > 0
+                ? `บัญชีผู้ใช้ใน PostgreSQL (${dbUsers.length} บัญชี) — Separation of Duties & Multi-Rig Scope`
+                : 'ตารางบัญชีสาธิตและขอบเขตสิทธิ์ตามพิมพ์เขียวหน้า 3 (Separation of Duties & Multi-Rig Scope)'}
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                    <th className="py-2.5 px-4">ชื่อบัญชี / อีเมล</th>
+                    <th className="py-2.5 px-4">บทบาท</th>
+                    <th className="py-2.5 px-4">ขอบเขตแท่น</th>
+                    <th className="py-2.5 px-4">ข้อจำกัดสิทธิ์</th>
+                    {storageMode === 'postgres' && dbUsers.length > 0 && (
+                      <th className="py-2.5 px-4 text-right">สถานะบัญชี</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(storageMode === 'postgres' && dbUsers.length > 0 ? dbUsers : DEMO_USERS).map((u) => {
+                    const isDb = 'email' in u;
+                    return (
+                      <tr key={u.id}>
+                        <td className="py-2.5 px-4">
+                          <div className="font-medium text-slate-900">{u.name}</div>
+                          {isDb && <div className="font-mono text-[11px] text-slate-500">{u.email}</div>}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-700">{u.roleLabelTh}</td>
+                        <td className="py-2.5 px-4 font-mono text-slate-700">{u.siteId}</td>
+                        <td className="py-2.5 px-4 text-slate-600">
+                          {u.role === 'crew' && 'ดูและยืนยันได้เฉพาะบัตรของตนเองในแท่นที่สังกัด'}
+                          {u.role === 'sshe_reviewer' && 'ตรวจรับรองบัตรและติดตาม Actions เฉพาะแท่นที่ได้รับสิทธิ์'}
+                          {u.role === 'sshe_admin' && 'ตรวจรับรองบัตร สร้าง/อนุมัติส่งรายงาน และตั้งค่าคลังศัพท์'}
+                          {u.role === 'executive' && 'ดู Dashboard ทุกแท่น (ซ่อนชื่อผู้เขียนและภาพต้นฉบับโดยค่าเริ่มต้น)'}
+                          {u.role === 'it_settings' && 'จัดการบัญชี/สิทธิ์เท่านั้น — ไม่ได้รับสิทธิ์อ่านข้อความบัตร SOC อัตโนมัติ'}
+                        </td>
+                        {storageMode === 'postgres' && isDb && (
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleUserStatus(u.id, !u.isActive)}
+                              className={`px-2.5 py-1 rounded text-[11px] font-semibold border ${
+                                u.isActive
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                  : 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100'
+                              }`}
+                            >
+                              {u.isActive ? 'ใช้งานอยู่ (คลิกระงับ)' : 'ระงับแล้ว (คลิกเปิด)'}
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
-                <th className="py-2.5 px-4">ชื่อบัญชี</th>
-                <th className="py-2.5 px-4">บทบาท</th>
-                <th className="py-2.5 px-4">ขอบเขตแท่น</th>
-                <th className="py-2.5 px-4">ข้อจำกัดสิทธิ์</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {DEMO_USERS.map((u) => (
-                <tr key={u.id}>
-                  <td className="py-2.5 px-4 font-medium text-slate-900">{u.name}</td>
-                  <td className="py-2.5 px-4 text-slate-700">{u.roleLabelTh}</td>
-                  <td className="py-2.5 px-4 font-mono text-slate-700">{u.siteId}</td>
-                  <td className="py-2.5 px-4 text-slate-600">
-                    {u.role === 'crew' && 'ดูและยืนยันได้เฉพาะบัตรของตนเองในแท่นที่สังกัด'}
-                    {u.role === 'sshe_reviewer' && 'ตรวจรับรองบัตรและติดตาม Actions เฉพาะแท่นที่ได้รับสิทธิ์'}
-                    {u.role === 'sshe_admin' && 'ตรวจรับรองบัตร สร้าง/อนุมัติส่งรายงาน และตั้งค่าคลังศัพท์'}
-                    {u.role === 'executive' && 'ดู Dashboard ทุกแท่น (ซ่อนชื่อผู้เขียนและภาพต้นฉบับโดยค่าเริ่มต้น)'}
-                    {u.role === 'it_settings' && 'จัดการบัญชี/สิทธิ์เท่านั้น — ไม่ได้รับสิทธิ์อ่านข้อความบัตร SOC อัตโนมัติ'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </div>

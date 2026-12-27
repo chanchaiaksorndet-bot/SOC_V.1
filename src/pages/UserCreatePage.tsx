@@ -402,22 +402,35 @@ export default function UserCreatePage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-1">
                       <p className="text-sm font-medium text-slate-900">
-                        อัปโหลดภาพถ่ายบัตร SOC (JPG / PNG / PDF)
+                        ถ่ายภาพบัตร SOC หรืออัปโหลดไฟล์ (JPG / PNG / PDF)
                       </p>
                       <p className="text-xs text-slate-500">
-                        ระบบบีบอัดภาพอัตโนมัติเพื่อประหยัดสัญญาณบนแท่น · เก็บภาพเฉพาะพื้นที่ที่อนุญาต
+                        ระบบบีบอัดภาพอัตโนมัติเพื่อประหยัดสัญญาณบนแท่น · เก็บภาพในพื้นที่ส่วนตัว (Private Storage)
                       </p>
                     </div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] cursor-pointer whitespace-nowrap shrink-0">
-                      <Upload className="w-3.5 h-3.5" />
-                      เลือกไฟล์ภาพ
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,application/pdf"
-                        onChange={handleFileChange}
-                        className="sr-only"
-                      />
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10] cursor-pointer whitespace-nowrap">
+                        <Camera className="w-4 h-4" />
+                        ถ่ายภาพจากกล้อง
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          onChange={handleFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                      <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] cursor-pointer whitespace-nowrap">
+                        <Upload className="w-4 h-4" />
+                        เลือกไฟล์ / PDF
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,application/pdf"
+                          onChange={handleFileChange}
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   {pdfWarning && (

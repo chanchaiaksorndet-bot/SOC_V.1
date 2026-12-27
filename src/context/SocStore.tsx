@@ -83,6 +83,11 @@ interface SocContextValue {
   setActiveUserById: (id: string) => void;
   isOfflineSimulated: boolean;
   setIsOfflineSimulated: (v: boolean) => void;
+  isDeviceOffline: boolean;
+  isSyncingDrafts: boolean;
+  autoSyncNotice: string | null;
+  clearAutoSyncNotice: () => void;
+  syncAllOfflineDrafts: () => Promise<{ synced: number; failed: number }>;
   isSheetsDownSimulated: boolean;
   setIsSheetsDownSimulated: (v: boolean) => void;
   storageMode: 'postgres' | 'memory';
@@ -165,6 +170,11 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<RoutePath>('/dashboard');
   const [activeUser, setActiveUser] = useState<DemoUser>(DEMO_USERS[1]); // Default to SSHE Officer for instant rich view
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
+  const [isDeviceOffline, setIsDeviceOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [isSyncingDrafts, setIsSyncingDrafts] = useState(false);
+  const [autoSyncNotice, setAutoSyncNotice] = useState<string | null>(null);
   const [isSheetsDownSimulated, setIsSheetsDownSimulated] = useState(false);
   const [storageMode, setStorageMode] = useState<'postgres' | 'memory'>('memory');
   const [storageBackend, setStorageBackend] = useState<'s3' | 'local_private'>('local_private');
@@ -293,6 +303,18 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     void saveOfflineDrafts(drafts);
   }, [drafts, draftsHydrated]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setIsDeviceOffline(false);
+    const handleOffline = () => setIsDeviceOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   const appendEvent = (ev: Omit<SystemEventLog, 'event_id' | 'event_time'>) => {
     setEvents((prev) => [
       {
@@ -361,8 +383,8 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   const submitCard: SocContextValue['submitCard'] = async (payload) => {
     const siteId = activeUser.siteId === 'ALL' ? 'RIG-ALPHA' : activeUser.siteId;
 
-    // Offline guard (Blueprint Page 6 & T03)
-    if (isOfflineSimulated) {
+    // Offline guard (Blueprint Page 6 & T03 — real browser offline OR simulated offline)
+    if (isOfflineSimulated || isDeviceOffline) {
       saveOfflineDraft({
         client_id: payload.client_id,
         site_id: siteId,
@@ -1304,6 +1326,50 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const clearAutoSyncNotice = () => setAutoSyncNotice(null);
+
+  const syncAllOfflineDrafts = async (): Promise<{ synced: number; failed: number }> => {
+    if (isOfflineSimulated || isDeviceOffline || isSyncingDrafts || drafts.length === 0) {
+      return { synced: 0, failed: 0 };
+    }
+    setIsSyncingDrafts(true);
+    let synced = 0;
+    let failed = 0;
+    const snapshot = [...drafts];
+    for (const draft of snapshot) {
+      const res = await submitCard({
+        client_id: draft.client_id,
+        location_id: draft.location_id,
+        shift: draft.shift,
+        language: draft.language,
+        input_method: draft.input_method,
+        observed_at: draft.observed_at,
+        raw_text: draft.raw_text,
+        immediate_action: draft.immediate_action,
+        image_data_url: draft.image_data_url,
+        file_count: draft.file_count,
+        runAiOcr: false, // Keep reconnect sync fast and resilient on weak rig links
+      });
+      if (res.ok) synced++;
+      else failed++;
+    }
+    setIsSyncingDrafts(false);
+    if (synced > 0) {
+      setAutoSyncNotice(
+        `ซิงก์ร่างออฟไลน์ขึ้นระบบอัตโนมัติแล้ว ${synced} ใบ${failed > 0 ? ` (ค้าง ${failed} ใบ)` : ''} — ใช้รหัส client_id เดิมกันบัตรซ้ำ`
+      );
+    }
+    return { synced, failed };
+  };
+
+  // Auto-sync queued IndexedDB drafts immediately when connection returns
+  useEffect(() => {
+    if (!draftsHydrated) return;
+    if (!isOfflineSimulated && !isDeviceOffline && drafts.length > 0 && !isSyncingDrafts) {
+      void syncAllOfflineDrafts();
+    }
+  }, [isOfflineSimulated, isDeviceOffline, draftsHydrated]);
+
   const resetDemoData = () => {
     setCards(buildInitialCards());
     setDrafts([]);
@@ -1325,6 +1391,11 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       setActiveUserById,
       isOfflineSimulated,
       setIsOfflineSimulated,
+      isDeviceOffline,
+      isSyncingDrafts,
+      autoSyncNotice,
+      clearAutoSyncNotice,
+      syncAllOfflineDrafts,
       isSheetsDownSimulated,
       setIsSheetsDownSimulated,
       storageMode,
@@ -1374,6 +1445,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       route,
       activeUser,
       isOfflineSimulated,
+      isDeviceOffline,
+      isSyncingDrafts,
+      autoSyncNotice,
       isSheetsDownSimulated,
       storageMode,
       storageBackend,

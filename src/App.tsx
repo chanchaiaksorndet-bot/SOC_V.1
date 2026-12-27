@@ -66,6 +66,10 @@ function WorkspaceShell() {
     setActiveUserById,
     isOfflineSimulated,
     setIsOfflineSimulated,
+    isDeviceOffline,
+    isSyncingDrafts,
+    autoSyncNotice,
+    clearAutoSyncNotice,
     storageMode,
     storageBackend,
     isAuthenticatedSession,
@@ -345,7 +349,25 @@ function WorkspaceShell() {
         </header>
 
         {/* Active Page Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto space-y-4">
+          {isDeviceOffline && (
+            <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>อุปกรณ์ออฟไลน์อยู่ — สามารถสร้างบัตรและบันทึกร่างลง IndexedDB ได้ ระบบจะซิงก์ขึ้นเซิร์ฟเวอร์อัตโนมัติเมื่อสัญญาณกลับมา</span>
+            </div>
+          )}
+          {autoSyncNotice && (
+            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-950 flex items-center justify-between gap-3">
+              <span>{isSyncingDrafts ? 'กำลังซิงก์ร่างออฟไลน์...' : autoSyncNotice}</span>
+              <button
+                type="button"
+                onClick={clearAutoSyncNotice}
+                className="text-emerald-800 hover:underline shrink-0"
+              >
+                ปิด
+              </button>
+            </div>
+          )}
           {route === '/user/create' && <UserCreatePage />}
           {route === '/user/review' && <UserReviewPage />}
           {route === '/user/history' && <UserHistoryPage />}

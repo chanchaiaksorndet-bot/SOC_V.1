@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   CheckCircle2,
+  ExternalLink,
   FileSpreadsheet,
   Mail,
+  Play,
   Plus,
   Printer,
   RefreshCw,
@@ -13,7 +16,30 @@ import {
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
 import type { ReportCadence } from '../types/soc';
+import { apiUrl, fetchApiHealth, getApiHeaders } from '../lib/api';
 import { computeReportApprovalHash, formatThaiDateTime } from '../lib/cer';
+
+interface WorkerJobDto {
+  job_id: string;
+  job_type: string;
+  soc_id?: string;
+  site_id: string;
+  status: string;
+  attempts: number;
+  max_attempts: number;
+  duration_ms?: number;
+  last_error?: string;
+  created_at: string;
+}
+
+interface WorkerHealthState {
+  ai_configured?: boolean;
+  passcode_required?: boolean;
+  database?: { configured: boolean; connected: boolean; latency_ms?: number };
+  storage?: { backend: string };
+  worker?: { embedded: boolean; running: boolean; queue: Record<string, number> };
+  integrations?: { sheets_configured: boolean; email_configured: boolean; email_sending_enabled: boolean };
+}
 
 export default function AdminReportsPage() {
   const {
@@ -22,6 +48,7 @@ export default function AdminReportsPage() {
     reports,
     recipients,
     activeUser,
+    storageMode,
     isSheetsDownSimulated,
     setIsSheetsDownSimulated,
     getLocationLabel,
@@ -33,11 +60,103 @@ export default function AdminReportsPage() {
     retryAllPendingSync,
   } = useSocStore();
 
-  const [tab, setTab] = useState<'reports' | 'sheets'>('reports');
+  const [tab, setTab] = useState<'reports' | 'sheets' | 'worker'>('reports');
   const [selectedReportId, setSelectedReportId] = useState<string>(reports[0]?.report_id || '');
   const [newCadence, setNewCadence] = useState<ReportCadence>('Daily');
   const [newRecipientInput, setNewRecipientInput] = useState('');
   const [banner, setBanner] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  const [workerHealth, setWorkerHealth] = useState<WorkerHealthState | null>(null);
+  const [workerJobs, setWorkerJobs] = useState<WorkerJobDto[]>([]);
+  const [workerQueue, setWorkerQueue] = useState<Record<string, number>>({
+    queued: 0,
+    processing: 0,
+    completed: 0,
+    dead_letter: 0,
+  });
+  const [workerBusy, setWorkerBusy] = useState(false);
+
+  const actorHeaders = useMemo(
+    () => getApiHeaders({ id: activeUser.id, name: activeUser.name, role: activeUser.role, siteId: activeUser.siteId }),
+    [activeUser.id, activeUser.name, activeUser.role, activeUser.siteId]
+  );
+
+  const loadWorkerStatus = async () => {
+    setWorkerBusy(true);
+    try {
+      const health = (await fetchApiHealth()) as WorkerHealthState | null;
+      if (health) setWorkerHealth(health);
+      if (storageMode === 'postgres') {
+        const res = await fetch(apiUrl('/api/jobs'), { headers: actorHeaders, credentials: 'include' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.queue) setWorkerQueue(data.queue);
+          if (Array.isArray(data.jobs)) setWorkerJobs(data.jobs);
+        }
+      }
+    } finally {
+      setWorkerBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'worker') {
+      void loadWorkerStatus();
+    }
+  }, [tab, storageMode, activeUser.id]);
+
+  const handleOpenServerPreview = async () => {
+    if (!currentReport || storageMode !== 'postgres') return;
+    try {
+      const res = await fetch(apiUrl(`/api/reports/${encodeURIComponent(currentReport.report_id)}/preview`), {
+        headers: actorHeaders,
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setBanner({ type: 'error', text: err.error || 'ไม่สามารถเปิดตัวอย่าง HTML จากเซิร์ฟเวอร์ได้' });
+        return;
+      }
+      const html = await res.text();
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setBanner({ type: 'error', text: 'เชื่อมต่อบริการตัวอย่างรายงานไม่สำเร็จ' });
+    }
+  };
+
+  const handleProcessNextJob = async () => {
+    setWorkerBusy(true);
+    try {
+      const res = await fetch(apiUrl('/api/jobs/process-now'), {
+        method: 'POST',
+        headers: actorHeaders,
+        credentials: 'include',
+      });
+      const data = await res.json();
+      setBanner({
+        type: data.processed ? 'success' : 'warning',
+        text: data.processed
+          ? `รันงาน ${data.jobId} สำเร็จ (สถานะ: ${data.status})`
+          : 'ไม่มีงานค้างในคิวขณะนี้',
+      });
+      await loadWorkerStatus();
+    } finally {
+      setWorkerBusy(false);
+    }
+  };
+
+  const handleRetryJob = async (jobId: string) => {
+    const res = await fetch(apiUrl(`/api/jobs/${encodeURIComponent(jobId)}/retry`), {
+      method: 'POST',
+      headers: actorHeaders,
+      credentials: 'include',
+    });
+    if (res.ok) {
+      setBanner({ type: 'success', text: `ส่งงาน ${jobId} กลับเข้าคิวเพื่อลองใหม่แล้ว` });
+      await loadWorkerStatus();
+    }
+  };
 
   const approvedCards = useMemo(
     () =>
@@ -189,6 +308,16 @@ export default function AdminReportsPage() {
             <FileSpreadsheet className="w-3.5 h-3.5" />
             Google Sheets Sync {pendingSyncCount > 0 ? `(${pendingSyncCount} ค้าง)` : ''}
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('worker')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+              tab === 'worker' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            คิวงาน Worker & ระบบเชื่อมต่อ
+          </button>
         </div>
       </div>
 
@@ -300,14 +429,26 @@ export default function AdminReportsPage() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    พิมพ์ / ส่งออก PDF
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {storageMode === 'postgres' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleOpenServerPreview()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        ตัวอย่าง HTML (Server)
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      พิมพ์ / ส่งออก PDF
+                    </button>
+                  </div>
                 </div>
 
                 {/* Editable Report Config (triggers T04 re-approval if edited after approval!) */}
@@ -636,6 +777,173 @@ export default function AdminReportsPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'worker' && (
+        <div className="space-y-6">
+          {/* Live Cloud Integrations Status Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            {[
+              {
+                label: 'PostgreSQL DB',
+                ok: Boolean(workerHealth?.database?.connected),
+                detail: workerHealth?.database?.connected
+                  ? `เชื่อมต่อแล้ว (${workerHealth.database.latency_ms ?? 0}ms)`
+                  : 'ยังไม่เชื่อมต่อ',
+              },
+              {
+                label: 'Gemini AI OCR/Trans',
+                ok: Boolean(workerHealth?.ai_configured),
+                detail: workerHealth?.ai_configured ? 'พร้อมใช้งาน (API Key ตั้งแล้ว)' : 'รอใส่ GEMINI_API_KEY',
+              },
+              {
+                label: 'Private File Storage',
+                ok: true,
+                detail: workerHealth?.storage?.backend === 's3' ? 'S3 / R2 Bucket' : 'Private Local Disk',
+              },
+              {
+                label: 'Google Sheets v4',
+                ok: Boolean(workerHealth?.integrations?.sheets_configured),
+                detail: workerHealth?.integrations?.sheets_configured ? 'เชื่อมต่อ Service Account แล้ว' : 'โหมดจำลอง (รอ GOOGLE_SHEETS_ID)',
+              },
+              {
+                label: 'Email Dispatch',
+                ok: Boolean(workerHealth?.integrations?.email_configured && workerHealth?.integrations?.email_sending_enabled),
+                detail: workerHealth?.integrations?.email_sending_enabled
+                  ? 'เปิดส่งจริง (Resend)'
+                  : 'ปิดส่งจริง (Staging Guard)',
+              },
+            ].map((item) => (
+              <div key={item.label} className="bg-white border border-slate-200 rounded-lg p-4 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900">{item.label}</span>
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      item.ok ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
+                <p className="text-[11px] text-slate-500">{item.detail}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Queue Controls & Stats */}
+          <div className="bg-white border border-slate-200 rounded-lg p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-6 text-xs">
+              <div>
+                <span className="text-slate-500">รอประมวลผล (Queued): </span>
+                <span className="font-mono font-bold text-slate-900">{workerQueue.queued ?? 0}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">กำลังทำ (Processing): </span>
+                <span className="font-mono font-bold text-blue-700">{workerQueue.processing ?? 0}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">สำเร็จ (Completed): </span>
+                <span className="font-mono font-bold text-emerald-700">{workerQueue.completed ?? 0}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">ตกค้าง (Dead Letter): </span>
+                <span className="font-mono font-bold text-red-700">{workerQueue.dead_letter ?? 0}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={workerBusy}
+                onClick={() => void loadWorkerStatus()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${workerBusy ? 'animate-spin' : ''}`} />
+                รีเฟรช
+              </button>
+              {canManage && storageMode === 'postgres' && (
+                <button
+                  type="button"
+                  disabled={workerBusy}
+                  onClick={() => void handleProcessNextJob()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  รันงานถัดไปทันที
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Recent Background Jobs Table */}
+          <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-slate-900">
+                รายการคิวงานเบื้องหลัง PostgreSQL ({workerJobs.length} งานล่าสุด)
+              </h3>
+            </div>
+            {workerJobs.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500">
+                {storageMode === 'postgres'
+                  ? 'ยังไม่มีรายการงานในคิว'
+                  : 'คิวงานเบื้องหลังจะเปิดใช้งานเมื่อเชื่อมต่อฐานข้อมูล PostgreSQL'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold text-slate-600">
+                      <th className="py-2.5 px-4">Job ID</th>
+                      <th className="py-2.5 px-4">ประเภทงาน</th>
+                      <th className="py-2.5 px-4">SOC ID</th>
+                      <th className="py-2.5 px-4">สถานะ / ลองซ้ำ</th>
+                      <th className="py-2.5 px-4">ระยะเวลา</th>
+                      <th className="py-2.5 px-4">หมายเหตุ / Error</th>
+                      <th className="py-2.5 px-4 text-right">จัดการ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {workerJobs.map((j) => (
+                      <tr key={j.job_id}>
+                        <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">{j.job_id}</td>
+                        <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">{j.job_type}</td>
+                        <td className="py-2.5 px-4 font-mono text-[#0F2942] whitespace-nowrap">{j.soc_id || '—'}</td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`font-semibold ${
+                              j.status === 'completed'
+                                ? 'text-emerald-700'
+                                : j.status === 'dead_letter' || j.status === 'failed'
+                                ? 'text-red-700'
+                                : 'text-amber-700'
+                            }`}
+                          >
+                            {j.status}
+                          </span>{' '}
+                          <span className="font-mono text-slate-500">
+                            ({j.attempts}/{j.max_attempts})
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                          {j.duration_ms !== undefined ? `${j.duration_ms} ms` : '—'}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 max-w-xs truncate">{j.last_error || 'OK'}</td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          {canManage && (j.status === 'dead_letter' || j.status === 'failed') && (
+                            <button
+                              type="button"
+                              onClick={() => void handleRetryJob(j.job_id)}
+                              className="text-[#D95D18] font-semibold hover:underline"
+                            >
+                              ลองใหม่
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

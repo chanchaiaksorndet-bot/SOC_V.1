@@ -1,0 +1,212 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+
+// 1. Master Locations (Rig / รอบแท่น / Supply Vessel — unified ID across TH/EN/MS)
+export const locations = pgTable(
+  'locations',
+  {
+    id: text('id').primaryKey(),
+    siteId: text('site_id').notNull(),
+    zoneGroup: text('zone_group').notNull(), // 'Rig' | 'รอบแท่น' | 'Supply Vessel'
+    subAreaTh: text('sub_area_th').notNull(),
+    subAreaEn: text('sub_area_en').notNull(),
+    subAreaMs: text('sub_area_ms').notNull(),
+    code: text('code').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_locations_site').on(table.siteId)]
+);
+
+// 2. SSHE Approved Glossary (injected into AI OCR & Translation prompts)
+export const glossaryTerms = pgTable('glossary_terms', {
+  id: text('id').primaryKey(),
+  term: text('term').notNull(),
+  th: text('th').notNull(),
+  en: text('en').notNull(),
+  ms: text('ms').notNull(),
+  context: text('context').notNull().default(''),
+  approvedBy: text('approved_by').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+// 3. Report Recipients Directory
+export const recipients = pgTable(
+  'recipients',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    role: text('role').notNull(),
+    email: text('email').notNull(),
+    siteId: text('site_id').notNull(),
+    cadences: jsonb('cadences').$type<string[]>().notNull().default([]),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_recipients_site').on(table.siteId)]
+);
+
+// 4. Primary SOC Cards Registry (Blueprint Page 5 — Single Source of Truth)
+export const socCards = pgTable(
+  'soc_cards',
+  {
+    socId: text('soc_id').primaryKey(),
+    clientId: text('client_id').notNull(), // Idempotency key (T03)
+    siteId: text('site_id').notNull(),
+    locationId: text('location_id')
+      .notNull()
+      .references(() => locations.id),
+    shift: text('shift').notNull(), // 'Day' | 'Night'
+    reportDate: text('report_date').notNull(), // YYYY-MM-DD (offshore operational date)
+    observedAt: timestamp('observed_at', { withTimezone: true }).notNull(),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    authorId: text('author_id').notNull(),
+    authorName: text('author_name').notNull(),
+    language: text('language').notNull(), // 'th' | 'en' | 'ms'
+    inputMethod: text('input_method').notNull(), // 'photo' | 'pdf' | 'handwriting' | 'smart_form'
+    status: text('status').notNull(), // '01_draft' .. '07_report_approved'
+
+    // Content & File Reference (never store raw photo blobs inside primary table in prod)
+    fileId: text('file_id'),
+    fileCount: integer('file_count').notNull().default(0),
+    rawText: text('raw_text').notNull().default(''),
+    confirmedText: text('confirmed_text').notNull().default(''),
+    immediateAction: text('immediate_action').notNull().default(''),
+    modelVersion: text('model_version'),
+    illegibleFlag: boolean('illegible_flag').notNull().default(false),
+    needsHumanTranscribe: boolean('needs_human_transcribe').notNull().default(false),
+    blurWarning: boolean('blur_warning').notNull().default(false),
+
+    // Review & Optimistic Locking
+    translationDraft: text('translation_draft').notNull().default(''),
+    immediateActionEn: text('immediate_action_en'),
+    approvedEn: text('approved_en').notNull().default(''),
+    suggestedCategory: text('suggested_category'),
+    category: text('category'),
+    suggestedSeverity: text('suggested_severity'),
+    severity: text('severity'),
+    revision: integer('revision').notNull().default(1),
+    reviewerId: text('reviewer_id'),
+    reviewerName: text('reviewer_name'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    returnReason: text('return_reason'),
+    returnField: text('return_field'),
+    negationAlert: jsonb('negation_alert').$type<string[]>().notNull().default([]),
+
+    // Ground-truth AI KPI tracking (Blueprint Page 7)
+    aiTranslationAccurate: boolean('ai_translation_accurate'),
+    aiCategoryAccurate: boolean('ai_category_accurate'),
+    criticalErrorCaught: boolean('critical_error_caught'),
+
+    // External Google Sheets Sync state
+    syncStatus: text('sync_status').notNull().default('not_queued'), // 'not_queued' | 'queued' | 'synced' | 'failed'
+    syncedAt: timestamp('synced_at', { withTimezone: true }),
+    syncAttempts: integer('sync_attempts').notNull().default(0),
+    syncError: text('sync_error'),
+
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_soc_cards_client_id').on(table.clientId),
+    index('idx_soc_cards_site_status').on(table.siteId, table.status),
+    index('idx_soc_cards_report_date').on(table.reportDate),
+    index('idx_soc_cards_author').on(table.authorId),
+  ]
+);
+
+// 5. Card Revision & Audit Trail
+export const socRevisions = pgTable(
+  'soc_revisions',
+  {
+    id: serial('id').primaryKey(),
+    socId: text('soc_id')
+      .notNull()
+      .references(() => socCards.socId, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    actor: text('actor').notNull(),
+    action: text('action').notNull(),
+    note: text('note'),
+    timestamp: timestamp('timestamp', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_soc_revisions_soc_id').on(table.socId)]
+);
+
+// 6. Follow-up Corrective Actions (separate lifecycle from Card Approval)
+export const actionItems = pgTable(
+  'action_items',
+  {
+    actionId: text('action_id').primaryKey(),
+    socId: text('soc_id')
+      .notNull()
+      .references(() => socCards.socId, { onDelete: 'cascade' }),
+    description: text('description').notNull(),
+    owner: text('owner').notNull(),
+    dueDate: text('due_date').notNull(), // YYYY-MM-DD
+    status: text('status').notNull().default('Open'), // 'Open' | 'In Progress' | 'Pending Verify' | 'Closed'
+    evidence: text('evidence'),
+    verifiedBy: text('verified_by'),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_action_items_soc_id').on(table.socId)]
+);
+
+// 7. Report Packages & Approval Gate (Blueprint Page 3 & T04)
+export const reportPackages = pgTable(
+  'report_packages',
+  {
+    reportId: text('report_id').primaryKey(),
+    cadence: text('cadence').notNull(), // 'Daily' | 'Weekly' | 'Monthly'
+    siteId: text('site_id').notNull(),
+    periodLabel: text('period_label').notNull(),
+    reportVersion: integer('report_version').notNull().default(1),
+    includedSocIds: jsonb('included_soc_ids').$type<string[]>().notNull().default([]),
+    recipientList: jsonb('recipient_list').$type<string[]>().notNull().default([]),
+    summaryNote: text('summary_note').notNull().default(''),
+    includePdfAttachment: boolean('include_pdf_attachment').notNull().default(true),
+    status: text('status').notNull().default('Draft'), // 'Draft' | 'Approved' | 'Sent' | 'Cancelled'
+    approvalHash: text('approval_hash'),
+    approvedBy: text('approved_by'),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    providerId: text('provider_id'),
+    providerStatus: text('provider_status'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index('idx_reports_site_status').on(table.siteId, table.status)]
+);
+
+// 8. Non-PII System Events & KPI Telemetry (Blueprint Page 5 & 7)
+export const systemEvents = pgTable(
+  'system_events',
+  {
+    eventId: text('event_id').primaryKey(),
+    actor: text('actor').notNull(),
+    eventTime: timestamp('event_time', { withTimezone: true }).defaultNow().notNull(),
+    eventType: text('event_type').notNull(),
+    socId: text('soc_id'),
+    durationMs: integer('duration_ms').notNull().default(0),
+    costThb: numeric('cost_thb', { precision: 10, scale: 3 }).notNull().default('0'),
+    errorCode: text('error_code'),
+  },
+  (table) => [index('idx_system_events_time').on(table.eventTime)]
+);
+
+export type DbLocation = typeof locations.$inferSelect;
+export type DbGlossaryTerm = typeof glossaryTerms.$inferSelect;
+export type DbRecipient = typeof recipients.$inferSelect;
+export type DbSocCard = typeof socCards.$inferSelect;
+export type DbSocRevision = typeof socRevisions.$inferSelect;
+export type DbActionItem = typeof actionItems.$inferSelect;
+export type DbReportPackage = typeof reportPackages.$inferSelect;
+export type DbSystemEvent = typeof systemEvents.$inferSelect;

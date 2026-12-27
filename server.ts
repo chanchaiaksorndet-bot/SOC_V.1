@@ -4,6 +4,10 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
+import { checkDbHealth } from './server/db/client.ts';
+import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
+import { createMetaRouter } from './server/routes/meta.ts';
+import { createReportsRouter } from './server/routes/reports.ts';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -157,8 +161,11 @@ async function createServer() {
     if (origin && ALLOWED_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Passcode');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, X-API-Passcode, X-Actor-Id, X-Actor-Name, X-Actor-Role, X-Actor-Site'
+      );
       res.setHeader('Access-Control-Max-Age', '600');
     }
     if (req.method === 'OPTIONS') {
@@ -193,19 +200,27 @@ async function createServer() {
     return next();
   });
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (_req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
+    const database = await checkDbHealth();
     res.json({
       status: 'ok',
       service: 'smart-soc-platform',
       model: MODEL_NAME,
       ai_configured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
       passcode_required: Boolean(API_ACCESS_PASSCODE),
+      database,
       cors_origins_count: ALLOWED_ORIGINS.size,
       rate_limit: { max: AI_RATE_LIMIT_MAX, window_ms: AI_RATE_LIMIT_WINDOW_MS },
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Mount Backend Phase 1 Core REST APIs (PostgreSQL + Drizzle ORM)
+  app.use('/api/cards', createCardsRouter());
+  app.use('/api/actions', createActionsRouter());
+  app.use('/api/reports', createReportsRouter());
+  app.use('/api', createMetaRouter());
 
   // POST /api/ai/ocr — Multimodal OCR for Photo / Scan / On-screen Handwriting
   app.post('/api/ai/ocr', async (req, res) => {

@@ -1,0 +1,650 @@
+import crypto from 'crypto';
+import { Router } from 'express';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  computeOffshoreReportDate,
+  detectNegationTerms,
+  hasNegationMismatch,
+} from '../../src/lib/cer.ts';
+import { getDb, requireDatabase } from '../db/client.ts';
+import { actionItems, socCards, socRevisions } from '../db/schema.ts';
+import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
+import { assertCardAccess, canReviewCards, resolveActor } from '../middleware/actor.ts';
+
+export const createCardSchema = z.object({
+  client_id: z.string().trim().min(4).max(120),
+  location_id: z.string().trim().min(1).max(80),
+  shift: z.enum(['Day', 'Night']),
+  language: z.enum(['th', 'en', 'ms']),
+  input_method: z.enum(['photo', 'pdf', 'handwriting', 'smart_form']),
+  observed_at: z.string().datetime().optional(),
+  raw_text: z.string().max(5000).default(''),
+  immediate_action: z.string().max(1000).default(''),
+  file_id: z.string().max(160).optional(),
+  file_count: z.number().int().min(0).max(10).default(0),
+  model_version: z.string().max(80).optional(),
+  illegible_flag: z.boolean().optional(),
+  blur_warning: z.boolean().optional(),
+});
+
+export const confirmCardSchema = z.object({
+  confirmed_text: z.string().trim().max(5000),
+  immediate_action: z.string().trim().max(1000).default(''),
+  request_human_help: z.boolean().default(false),
+  translation_draft: z.string().max(5000).optional(),
+  immediate_action_en: z.string().max(1000).optional(),
+  suggested_category: z.string().max(80).optional(),
+  suggested_severity: z.enum(['Low', 'Medium', 'High', 'Critical']).optional(),
+});
+
+export const reviewCardSchema = z.object({
+  expected_revision: z.number().int().min(1),
+  decision: z.enum(['approve', 'return']),
+  approved_en: z.string().trim().max(5000).optional(),
+  category: z.string().trim().max(80).optional(),
+  severity: z.enum(['Low', 'Medium', 'High', 'Critical']).optional(),
+  return_reason: z.string().trim().max(1000).optional(),
+  return_field: z.string().trim().max(160).optional(),
+  ai_translation_accurate: z.boolean().optional(),
+  ai_category_accurate: z.boolean().optional(),
+  critical_error_caught: z.boolean().optional(),
+});
+
+export const reopenCardSchema = z.object({
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const createActionSchema = z.object({
+  description: z.string().trim().min(3).max(1000),
+  owner: z.string().trim().min(2).max(160),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export const updateActionSchema = z.object({
+  status: z.enum(['Open', 'In Progress', 'Pending Verify', 'Closed']),
+  evidence: z.string().trim().max(2000).optional(),
+});
+
+export function createCardsRouter(): Router {
+  const router = Router();
+  router.use(requireDatabase);
+
+  // GET /api/cards — List cards within actor RBAC & site scope
+  router.get('/', async (req, res) => {
+    const actor = resolveActor(req);
+    if (actor.role === 'it_settings') {
+      return res.status(403).json({
+        error: '403 Forbidden: สิทธิ์ผู้ดูแลบัญชี (Settings) ไม่ได้รับอนุญาตให้อ่านรายการบัตร SOC',
+        code: 'RBAC_FORBIDDEN',
+      });
+    }
+
+    const db = getDb();
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const shiftFilter = typeof req.query.shift === 'string' ? req.query.shift.trim() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+
+    const conditions = [];
+    if (actor.siteId !== 'ALL') {
+      conditions.push(eq(socCards.siteId, actor.siteId));
+    }
+    if (actor.role === 'crew') {
+      conditions.push(eq(socCards.authorId, actor.id));
+    }
+    if (statusFilter) {
+      conditions.push(eq(socCards.status, statusFilter));
+    }
+    if (shiftFilter === 'Day' || shiftFilter === 'Night') {
+      conditions.push(eq(socCards.shift, shiftFilter));
+    }
+
+    const rows = await db
+      .select()
+      .from(socCards)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(socCards.observedAt));
+
+    const filtered = search
+      ? rows.filter(
+          (r) =>
+            r.socId.toLowerCase().includes(search) ||
+            r.confirmedText.toLowerCase().includes(search) ||
+            r.rawText.toLowerCase().includes(search) ||
+            r.approvedEn.toLowerCase().includes(search)
+        )
+      : rows;
+
+    const socIds = filtered.map((r) => r.socId);
+    const revs =
+      socIds.length > 0
+        ? await db
+            .select()
+            .from(socRevisions)
+            .where(inArray(socRevisions.socId, socIds))
+            .orderBy(asc(socRevisions.id))
+        : [];
+
+    const revMap = new Map<string, typeof revs>();
+    for (const rev of revs) {
+      const list = revMap.get(rev.socId) || [];
+      list.push(rev);
+      revMap.set(rev.socId, list);
+    }
+
+    return res.json({
+      cards: filtered.map((r) => mapCardToDto(r, revMap.get(r.socId) || [], actor)),
+    });
+  });
+
+  // GET /api/cards/:socId — Fetch single card with backend RBAC + IDOR logging (T04)
+  router.get('/:socId', async (req, res) => {
+    const actor = resolveActor(req);
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+
+    if (!card) {
+      return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+    }
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) {
+      await recordSystemEvent(db, {
+        actor: actor.id,
+        event_type: 'rbac_403',
+        soc_id: card.socId,
+        error_code: '403_FORBIDDEN_SCOPE',
+      });
+      return res.status(403).json({ error: access.reason, code: 'RBAC_FORBIDDEN' });
+    }
+
+    const history = await db
+      .select()
+      .from(socRevisions)
+      .where(eq(socRevisions.socId, card.socId))
+      .orderBy(asc(socRevisions.id));
+
+    return res.json({ card: mapCardToDto(card, history, actor) });
+  });
+
+  // POST /api/cards — Create SOC Card with DB-enforced Idempotency by client_id (T03)
+  router.post('/', async (req, res) => {
+    const startedAt = Date.now();
+    const actor = resolveActor(req);
+    if (actor.role === 'it_settings') {
+      return res.status(403).json({ error: '403 Forbidden: บัญชี IT Settings ไม่สามารถสร้างบัตร SOC ได้' });
+    }
+
+    const parsed = createCardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'ข้อมูลบัตร SOC ไม่ถูกต้อง',
+        details: parsed.error.flatten().fieldErrors,
+      });
+    }
+
+    const body = parsed.data;
+    const db = getDb();
+
+    // T03 Idempotency check by unique client_id
+    const [existing] = await db
+      .select()
+      .from(socCards)
+      .where(eq(socCards.clientId, body.client_id))
+      .limit(1);
+
+    if (existing) {
+      const access = assertCardAccess(actor, existing);
+      if (!access.allowed) {
+        return res.status(403).json({ error: access.reason, code: 'RBAC_FORBIDDEN' });
+      }
+      await recordSystemEvent(db, {
+        actor: actor.id,
+        event_type: 'idempotent_hit',
+        soc_id: existing.socId,
+        duration_ms: Date.now() - startedAt,
+      });
+      const history = await db
+        .select()
+        .from(socRevisions)
+        .where(eq(socRevisions.socId, existing.socId))
+        .orderBy(asc(socRevisions.id));
+      return res.status(200).json({
+        card: mapCardToDto(existing, history, actor),
+        idempotent_hit: true,
+      });
+    }
+
+    const now = new Date();
+    const observedIso = body.observed_at || now.toISOString();
+    const reportDate = computeOffshoreReportDate(observedIso, body.shift);
+    const yymm = reportDate.slice(2, 4) + reportDate.slice(5, 7);
+    const shortRand = crypto.randomBytes(2).toString('hex').toUpperCase();
+    const socId = `SOC-${yymm}-${shortRand}`;
+    const siteId = actor.siteId === 'ALL' ? 'RIG-ALPHA' : actor.siteId;
+    const rawText = body.raw_text.trim();
+    const negations = detectNegationTerms(rawText);
+
+    const created = await db.transaction(async (tx) => {
+      const [inserted] = await tx
+        .insert(socCards)
+        .values({
+          socId,
+          clientId: body.client_id,
+          siteId,
+          locationId: body.location_id,
+          shift: body.shift,
+          reportDate,
+          observedAt: new Date(observedIso),
+          submittedAt: now,
+          authorId: actor.id,
+          authorName: actor.name,
+          language: body.language,
+          inputMethod: body.input_method,
+          status: '03_pending_confirm',
+          fileId: body.file_id ?? null,
+          fileCount: body.file_count,
+          rawText,
+          confirmedText: rawText,
+          immediateAction: body.immediate_action.trim(),
+          modelVersion: body.model_version ?? null,
+          illegibleFlag: Boolean(body.illegible_flag),
+          blurWarning: Boolean(body.blur_warning),
+          negationAlert: negations,
+          revision: 1,
+          syncStatus: 'not_queued',
+          syncAttempts: 0,
+        })
+        .returning();
+
+      const [rev] = await tx
+        .insert(socRevisions)
+        .values({
+          socId,
+          revision: 1,
+          actor: actor.name,
+          action: 'created',
+          note: `รับบัตรแล้ว (${body.input_method}) ออกรหัส ${socId}`,
+          timestamp: now,
+        })
+        .returning();
+
+      return { card: inserted, history: [rev] };
+    });
+
+    await recordSystemEvent(db, {
+      actor: actor.id,
+      event_type: 'card_submit',
+      soc_id: socId,
+      duration_ms: Date.now() - startedAt,
+    });
+
+    return res.status(201).json({
+      card: mapCardToDto(created.card, created.history, actor),
+      idempotent_hit: false,
+    });
+  });
+
+  // POST /api/cards/:socId/confirm — Author confirms source text before SSHE review
+  router.post('/:socId/confirm', async (req, res) => {
+    const startedAt = Date.now();
+    const actor = resolveActor(req);
+    const parsed = confirmCardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'ข้อมูลยืนยันต้นฉบับไม่ถูกต้อง', details: parsed.error.flatten().fieldErrors });
+    }
+
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+    if (!card) return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) {
+      return res.status(403).json({ error: access.reason, code: 'RBAC_FORBIDDEN' });
+    }
+
+    const body = parsed.data;
+    if (!body.request_human_help && !body.confirmed_text) {
+      return res.status(400).json({ error: 'กรุณากรอกข้อความที่ยืนยันก่อนส่งต่อ' });
+    }
+
+    const now = new Date();
+    const negations = detectNegationTerms(body.confirmed_text);
+
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(socCards)
+        .set({
+          confirmedText: body.confirmed_text,
+          immediateAction: body.immediate_action,
+          needsHumanTranscribe: body.request_human_help,
+          status: '04_pending_review',
+          translationDraft: body.translation_draft ?? card.translationDraft,
+          immediateActionEn: body.immediate_action_en ?? card.immediateActionEn,
+          suggestedCategory: body.suggested_category ?? card.suggestedCategory,
+          suggestedSeverity: body.suggested_severity ?? card.suggestedSeverity,
+          negationAlert: negations,
+          returnReason: null,
+          returnField: null,
+          updatedAt: now,
+        })
+        .where(eq(socCards.socId, card.socId))
+        .returning();
+
+      await tx.insert(socRevisions).values({
+        socId: card.socId,
+        revision: row.revision,
+        actor: actor.name,
+        action: 'confirmed',
+        note: body.request_human_help
+          ? 'ส่งคิวคนช่วยอ่าน (ไม่เดาคำที่อ่านไม่ออก)'
+          : 'ยืนยันต้นฉบับและส่งเข้าคิวตรวจ SSHE แล้ว',
+        timestamp: now,
+      });
+
+      const history = await tx
+        .select()
+        .from(socRevisions)
+        .where(eq(socRevisions.socId, card.socId))
+        .orderBy(asc(socRevisions.id));
+
+      return { row, history };
+    });
+
+    await recordSystemEvent(db, {
+      actor: actor.id,
+      event_type: 'card_confirm',
+      soc_id: card.socId,
+      duration_ms: Date.now() - startedAt,
+    });
+
+    return res.json({ card: mapCardToDto(updated.row, updated.history, actor) });
+  });
+
+  // POST /api/cards/:socId/review — Optimistic Locking (409) + Server-Side T02 Negation Guard (422)
+  router.post('/:socId/review', async (req, res) => {
+    const startedAt = Date.now();
+    const actor = resolveActor(req);
+    if (!canReviewCards(actor)) {
+      return res.status(403).json({ error: '403 Forbidden: เฉพาะทีม SSHE เท่านั้นที่รับรองหรือส่งกลับบัตรได้' });
+    }
+
+    const parsed = reviewCardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'ข้อมูลการตรวจรับรองไม่ถูกต้อง', details: parsed.error.flatten().fieldErrors });
+    }
+
+    const body = parsed.data;
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+    if (!card) return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) {
+      return res.status(403).json({ error: access.reason, code: 'RBAC_FORBIDDEN' });
+    }
+
+    // Server-side T02 Negation Guard on approve
+    if (body.decision === 'approve') {
+      const finalEn = (body.approved_en || card.translationDraft || '').trim();
+      if (!finalEn) {
+        return res.status(400).json({ error: 'กรุณากรอกข้อความรายงานภาษาอังกฤษก่อนรับรอง' });
+      }
+      if (hasNegationMismatch(card.confirmedText || card.rawText, finalEn)) {
+        return res.status(422).json({
+          error: 'T02 Negation Guard: ตรวจพบการละคำปฏิเสธในฉบับแปลภาษาอังกฤษ (เช่น ขาด "not yet" / "not") กรุณาแก้ไขก่อนรับรอง',
+          code: 'NEGATION_MISMATCH',
+        });
+      }
+    } else if (!body.return_reason?.trim()) {
+      return res.status(400).json({ error: 'กรุณาระบุเหตุผลที่ส่งกลับแก้ไข' });
+    }
+
+    const now = new Date();
+    const nextRev = body.expected_revision + 1;
+
+    // Optimistic locking atomic UPDATE guarded by WHERE soc_id = ? AND revision = expected_revision
+    const result = await db.transaction(async (tx) => {
+      const updatedRows = await tx
+        .update(socCards)
+        .set(
+          body.decision === 'approve'
+            ? {
+                status: '06_approved',
+                revision: nextRev,
+                approvedEn: (body.approved_en || card.translationDraft).trim(),
+                category: body.category || card.suggestedCategory || 'Equipment Integrity',
+                severity: body.severity || card.suggestedSeverity || 'Medium',
+                reviewerId: actor.id,
+                reviewerName: actor.name,
+                reviewedAt: now,
+                aiTranslationAccurate: body.ai_translation_accurate ?? true,
+                aiCategoryAccurate:
+                  body.ai_category_accurate ?? (body.category === card.suggestedCategory),
+                criticalErrorCaught: body.critical_error_caught ?? card.criticalErrorCaught,
+                syncStatus: 'queued',
+                updatedAt: now,
+              }
+            : {
+                status: '05_returned',
+                revision: nextRev,
+                returnReason: body.return_reason!.trim(),
+                returnField: body.return_field || 'รายละเอียดข้อสังเกต',
+                reviewerId: actor.id,
+                reviewerName: actor.name,
+                reviewedAt: now,
+                aiTranslationAccurate: body.ai_translation_accurate ?? card.aiTranslationAccurate,
+                criticalErrorCaught: body.critical_error_caught ?? card.criticalErrorCaught,
+                updatedAt: now,
+              }
+        )
+        .where(and(eq(socCards.socId, card.socId), eq(socCards.revision, body.expected_revision)))
+        .returning();
+
+      if (updatedRows.length === 0) {
+        const [latest] = await tx
+          .select({ revision: socCards.revision })
+          .from(socCards)
+          .where(eq(socCards.socId, card.socId))
+          .limit(1);
+        return { conflict: true as const, currentRevision: latest?.revision ?? card.revision };
+      }
+
+      const row = updatedRows[0];
+      await tx.insert(socRevisions).values({
+        socId: card.socId,
+        revision: nextRev,
+        actor: actor.name,
+        action: body.decision === 'approve' ? 'approved' : 'returned',
+        note:
+          body.decision === 'approve'
+            ? `รับรองรุ่น r${nextRev} (${row.category} / ${row.severity}) และเข้าคิวซิงก์ชีต`
+            : `ส่งกลับแก้ไข [${row.returnField}]: ${row.returnReason}`,
+        timestamp: now,
+      });
+
+      const history = await tx
+        .select()
+        .from(socRevisions)
+        .where(eq(socRevisions.socId, card.socId))
+        .orderBy(asc(socRevisions.id));
+
+      return { conflict: false as const, row, history };
+    });
+
+    if (result.conflict) {
+      await recordSystemEvent(db, {
+        actor: actor.id,
+        event_type: 'conflict_409',
+        soc_id: card.socId,
+        duration_ms: Date.now() - startedAt,
+        error_code: '409_REVISION_CONFLICT',
+      });
+      return res.status(409).json({
+        error: `409 Conflict: บัตรนี้ถูกแก้ไขเป็นรุ่น r${result.currentRevision} แล้ว (หน้าจอของคุณกำลังเปิดรุ่น r${body.expected_revision}) กรุณาโหลดข้อมูลล่าสุดก่อนตรวจใหม่`,
+        code: 'REVISION_CONFLICT',
+        current_revision: result.currentRevision,
+      });
+    }
+
+    await recordSystemEvent(db, {
+      actor: actor.id,
+      event_type: body.decision === 'approve' ? 'card_approve' : 'card_return',
+      soc_id: card.socId,
+      duration_ms: Date.now() - startedAt,
+    });
+
+    return res.json({ card: mapCardToDto(result.row, result.history, actor) });
+  });
+
+  // POST /api/cards/:socId/reopen — Open a new revision for an approved card
+  router.post('/:socId/reopen', async (req, res) => {
+    const actor = resolveActor(req);
+    const parsed = reopenCardSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'กรุณาระบุเหตุผลในการขอเปิดรุ่นใหม่ (อย่างน้อย 3 อักษร)' });
+    }
+
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+    if (!card) return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) return res.status(403).json({ error: access.reason });
+
+    const now = new Date();
+    const nextRev = card.revision + 1;
+    const updated = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(socCards)
+        .set({ status: '04_pending_review', revision: nextRev, updatedAt: now })
+        .where(eq(socCards.socId, card.socId))
+        .returning();
+
+      await tx.insert(socRevisions).values({
+        socId: card.socId,
+        revision: nextRev,
+        actor: actor.name,
+        action: 'reopened',
+        note: `ขอเปิดรุ่นใหม่ r${nextRev}: ${parsed.data.reason}`,
+        timestamp: now,
+      });
+
+      const history = await tx
+        .select()
+        .from(socRevisions)
+        .where(eq(socRevisions.socId, card.socId))
+        .orderBy(asc(socRevisions.id));
+
+      return { row, history };
+    });
+
+    return res.json({ card: mapCardToDto(updated.row, updated.history, actor) });
+  });
+
+  // GET /api/cards/:socId/actions — List follow-up actions for a card
+  router.get('/:socId/actions', async (req, res) => {
+    const actor = resolveActor(req);
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+    if (!card) return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) return res.status(403).json({ error: access.reason });
+
+    const rows = await db
+      .select()
+      .from(actionItems)
+      .where(eq(actionItems.socId, card.socId))
+      .orderBy(desc(actionItems.createdAt));
+
+    return res.json({ actions: rows.map(mapActionToDto) });
+  });
+
+  // POST /api/cards/:socId/actions — Create follow-up corrective action (separate from Card approval)
+  router.post('/:socId/actions', async (req, res) => {
+    const actor = resolveActor(req);
+    if (!canReviewCards(actor)) {
+      return res.status(403).json({ error: '403 Forbidden: เฉพาะทีม SSHE เท่านั้นที่สร้างงานแก้ไขได้' });
+    }
+
+    const parsed = createActionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'ข้อมูลงานแก้ไขไม่ถูกต้อง', details: parsed.error.flatten().fieldErrors });
+    }
+
+    const db = getDb();
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, req.params.socId)).limit(1);
+    if (!card) return res.status(404).json({ error: `ไม่พบบัตร ${req.params.socId}` });
+
+    const access = assertCardAccess(actor, card);
+    if (!access.allowed) return res.status(403).json({ error: access.reason });
+
+    const yymm = new Date().toISOString().slice(2, 7).replace('-', '');
+    const actionId = `ACT-${yymm}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+    const [inserted] = await db
+      .insert(actionItems)
+      .values({
+        actionId,
+        socId: card.socId,
+        description: parsed.data.description,
+        owner: parsed.data.owner,
+        dueDate: parsed.data.due_date,
+        status: 'Open',
+      })
+      .returning();
+
+    return res.status(201).json({ action: mapActionToDto(inserted) });
+  });
+
+  return router;
+}
+
+export function createActionsRouter(): Router {
+  const router = Router();
+  router.use(requireDatabase);
+
+  // PATCH /api/actions/:actionId — Update action status / verification evidence
+  router.patch('/:actionId', async (req, res) => {
+    const actor = resolveActor(req);
+    if (!canReviewCards(actor)) {
+      return res.status(403).json({ error: '403 Forbidden: เฉพาะทีม SSHE เท่านั้นที่ปรับสถานะงานแก้ไขได้' });
+    }
+
+    const parsed = updateActionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'ข้อมูลสถานะงานแก้ไขไม่ถูกต้อง' });
+    }
+
+    const db = getDb();
+    const [existing] = await db
+      .select()
+      .from(actionItems)
+      .where(eq(actionItems.actionId, req.params.actionId))
+      .limit(1);
+    if (!existing) return res.status(404).json({ error: `ไม่พบงานแก้ไข ${req.params.actionId}` });
+
+    const [card] = await db.select().from(socCards).where(eq(socCards.socId, existing.socId)).limit(1);
+    if (card) {
+      const access = assertCardAccess(actor, card);
+      if (!access.allowed) return res.status(403).json({ error: access.reason });
+    }
+
+    const now = new Date();
+    const [updated] = await db
+      .update(actionItems)
+      .set({
+        status: parsed.data.status,
+        evidence: parsed.data.evidence !== undefined ? parsed.data.evidence : existing.evidence,
+        verifiedBy: parsed.data.status === 'Closed' ? actor.name : existing.verifiedBy,
+        verifiedAt: parsed.data.status === 'Closed' ? now : existing.verifiedAt,
+      })
+      .where(eq(actionItems.actionId, existing.actionId))
+      .returning();
+
+    return res.json({ action: mapActionToDto(updated) });
+  });
+
+  return router;
+}

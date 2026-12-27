@@ -28,8 +28,31 @@ Offshore Drilling SSHE Safety Observation Card (SOC) platform featuring multilin
 
 - `npm run dev` — Run Express + Vite middleware in development mode
 - `npm run lint` — Run TypeScript type checking (`tsc --noEmit`)
+- `npm test` — Run unit tests (`cer.test.ts` & `backend.test.ts`)
 - `npm run build` — Build frontend assets into `dist/`
 - `npm start` — Run Express in production mode serving `dist/` and `/api/*`
+- `npm run db:generate` — Generate Drizzle SQL migrations from `server/db/schema.ts`
+- `npm run db:push` — Push schema directly to PostgreSQL (`DATABASE_URL`)
+- `npm run db:seed` — Seed initial 32-card pilot dataset idempotently into PostgreSQL
+
+## Backend Phase 1 (PostgreSQL + Drizzle ORM + Core REST API)
+
+Set `DATABASE_URL` (e.g., via Railway PostgreSQL plugin) and run:
+```bash
+npm run db:push
+npm run db:seed
+```
+
+Core REST endpoints (all enforce RBAC + site isolation):
+- `GET /api/health` — Service, AI, Passcode, and live PostgreSQL health
+- `GET /api/cards`, `GET /api/cards/:socId` — Scoped card listing & detail (`403` + `rbac_403` audit on scope violation)
+- `POST /api/cards` — Idempotent card creation by `client_id` (T03)
+- `POST /api/cards/:socId/confirm` — Author confirmation into `04_pending_review`
+- `POST /api/cards/:socId/review` — Optimistic locking (`409 Conflict`) + Server-side T02 Negation Guard (`422`)
+- `POST /api/cards/:socId/reopen` — Open new revision for approved cards
+- `GET/POST /api/cards/:socId/actions`, `PATCH /api/actions/:actionId` — Corrective actions lifecycle
+- `GET/POST /api/reports`, `PATCH /api/reports/:id`, `POST /api/reports/:id/{approve,send,cancel}` — SHA-256 Approval Hash Gate (T04)
+- `GET/POST/DELETE /api/{glossary,locations,recipients}`, `GET /api/events` — Master data & non-PII KPI telemetry
 
 ## Security Controls (Cloud Ready)
 

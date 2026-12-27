@@ -1,7 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   DEMO_USERS,
   INITIAL_ACTIONS,
@@ -77,6 +77,16 @@ export async function ensureDatabaseReady(): Promise<void> {
 
   // Always ensure pilot user accounts exist on a newly migrated DB
   await ensurePilotUsersSeeded();
+
+  // Sync updated SSHE Officer display name across existing PostgreSQL records (idempotent)
+  const legacyReviewerName = 'นภาวรรณ ศรีสุข (SSHE Officer)';
+  const updatedReviewerName = 'Chanchai Aksorndet';
+  await Promise.all([
+    db.update(users).set({ name: updatedReviewerName }).where(eq(users.name, legacyReviewerName)),
+    db.update(socCards).set({ reviewerName: updatedReviewerName }).where(eq(socCards.reviewerName, legacyReviewerName)),
+    db.update(socRevisions).set({ actor: updatedReviewerName }).where(eq(socRevisions.actor, legacyReviewerName)),
+    db.update(actionItems).set({ verifiedBy: updatedReviewerName }).where(eq(actionItems.verifiedBy, legacyReviewerName)),
+  ]);
 
   // Seed pilot dataset automatically only on a fresh empty database
   const existingLocs = await db

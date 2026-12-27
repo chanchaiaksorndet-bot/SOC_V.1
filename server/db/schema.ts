@@ -271,6 +271,56 @@ export const backgroundJobs = pgTable(
   ]
 );
 
+// 12. Offshore Permit to Work (PTW) Register (P2 — PostgreSQL-backed)
+export const ptwPermits = pgTable(
+  'ptw_permits',
+  {
+    ptwNo: text('ptw_no').primaryKey(),
+    issueDate: text('issue_date').notNull(), // YYYY-MM-DD
+    shift: text('shift').notNull().default('Day'),
+    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    locationId: text('location_id').notNull().default('LOC-A-PD01'),
+    permitType: text('permit_type').notNull(),
+    workDescription: text('work_description').notNull(),
+    performingAuthority: text('performing_authority').notNull(),
+    areaAuthority: text('area_authority').notNull(),
+    simopsConflict: text('simops_conflict').notNull().default('No'),
+    isolationLoto: text('isolation_loto').notNull().default('Not Required'),
+    status: text('status').notNull().default('Pending Sign-off'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_ptw_site_status').on(table.siteId, table.status),
+    index('idx_ptw_issue_date').on(table.issueDate),
+  ]
+);
+
+// 13. Offshore SSHE Audit & Inspection Findings (P2 — PostgreSQL-backed)
+export const auditFindings = pgTable(
+  'audit_findings',
+  {
+    auditId: text('audit_id').primaryKey(),
+    auditDate: text('audit_date').notNull(), // YYYY-MM-DD
+    siteId: text('site_id').notNull().default('RIG-ALPHA'),
+    areaZone: text('area_zone').notNull(),
+    auditType: text('audit_type').notNull(),
+    checklistRef: text('checklist_ref').notNull(),
+    findingType: text('finding_type').notNull(),
+    findingDescription: text('finding_description').notNull(),
+    riskRating: text('risk_rating').notNull().default('Medium'),
+    auditor: text('auditor').notNull(),
+    actionOwner: text('action_owner').notNull(),
+    status: text('status').notNull().default('Open'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_audit_site_status').on(table.siteId, table.status),
+    index('idx_audit_date').on(table.auditDate),
+  ]
+);
+
 export type DbLocation = typeof locations.$inferSelect;
 export type DbGlossaryTerm = typeof glossaryTerms.$inferSelect;
 export type DbRecipient = typeof recipients.$inferSelect;
@@ -282,3 +332,5 @@ export type DbSystemEvent = typeof systemEvents.$inferSelect;
 export type DbUser = typeof users.$inferSelect;
 export type DbSocFile = typeof socFiles.$inferSelect;
 export type DbBackgroundJob = typeof backgroundJobs.$inferSelect;
+export type DbPtwPermit = typeof ptwPermits.$inferSelect;
+export type DbAuditFinding = typeof auditFindings.$inferSelect;

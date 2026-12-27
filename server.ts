@@ -31,6 +31,7 @@ import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts
 import { createFilesRouter } from './server/routes/files.ts';
 import { createJobsRouter, createTelemetryRouter } from './server/routes/jobs.ts';
 import { createMetaRouter } from './server/routes/meta.ts';
+import { createOperationsRouter } from './server/routes/operations.ts';
 import { createReportsRouter } from './server/routes/reports.ts';
 import { createWebhooksRouter } from './server/routes/webhooks.ts';
 
@@ -223,9 +224,10 @@ async function createServer() {
   app.use('/api/files', createFilesRouter());
   app.use('/api/webhooks', createWebhooksRouter());
 
-  // Mount Backend Phase 3 Job Queue & Live Telemetry KPI APIs
+  // Mount Backend Phase 3 Job Queue, Live Telemetry KPI & P2 PTW/Audit CRUD APIs
   app.use('/api/jobs', requireAuthenticatedIfEnabled, createJobsRouter());
   app.use('/api/telemetry', requireAuthenticatedIfEnabled, createTelemetryRouter());
+  app.use('/api/ops', requireAuthenticatedIfEnabled, createOperationsRouter());
 
   // Mount Backend Phase 1 Core REST APIs (enforces JWT auth when AUTH_REQUIRED=true)
   app.use('/api/cards', requireAuthenticatedIfEnabled, createCardsRouter());

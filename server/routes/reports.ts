@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
 import { actionItems, reportPackages, socCards } from '../db/schema.ts';
 import { parseReportHtmlLanguage, renderReportHtml, sendApprovedReportEmail } from '../integrations/email.ts';
+import { realtimeBus } from '../lib/eventBus.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { computeServerReportHash, mapReportToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { canManageReports, resolveActor } from '../middleware/actor.ts';
@@ -225,6 +226,7 @@ export function createReportsRouter(): Router {
       .returning();
 
     await recordSystemEvent(db, { actor: actor.id, event_type: 'report_approve' });
+    realtimeBus.publish({ topic: 'report', action: 'updated', id: updated.reportId, siteId: updated.siteId });
     return res.json({ report: mapReportToDto(updated) });
   });
 
@@ -320,6 +322,7 @@ export function createReportsRouter(): Router {
       event_type: 'report_send',
       cost_thb: dispatch.mode === 'resend' ? 0.05 : 0,
     });
+    realtimeBus.publish({ topic: 'report', action: 'updated', id: updated.reportId, siteId: updated.siteId });
     return res.json({ report: mapReportToDto(updated), delivery_mode: dispatch.mode });
   });
 

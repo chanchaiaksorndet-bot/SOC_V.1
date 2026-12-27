@@ -5,7 +5,9 @@ import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
 import {
   actionItems,
+  auditFindings,
   backgroundJobs,
+  ptwPermits,
   reportPackages,
   socCards,
   socFiles,
@@ -14,6 +16,7 @@ import {
 } from '../db/schema.ts';
 import { isEmailProviderConfigured, isEmailSendingEnabled } from '../integrations/email.ts';
 import { isGoogleSheetsConfigured } from '../integrations/sheets.ts';
+import { realtimeBus } from '../lib/eventBus.ts';
 import {
   enqueueJob,
   getQueueStats,
@@ -26,6 +29,7 @@ import { evaluateT06DrChecks } from '../lib/opsChecks.ts';
 import { buildModulesAggregation, getRealtimeSheetsFeed } from '../lib/realtimeDashboard.ts';
 import { getStorageBackendName } from '../lib/storage.ts';
 import { canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
+import { mapAuditRowToSheetShape, mapPtwRowToSheetShape } from './operations.ts';
 
 export const enqueueJobSchema = z.object({
   job_type: z.enum(['ocr_card', 'translate_card', 'sheets_sync', 'report_dispatch']),
@@ -158,11 +162,52 @@ export function createTelemetryRouter(): Router {
   const router = Router();
   router.use(requireDatabase);
 
-  // Short-lived micro-cache (3s) to coalesce concurrent real-time dashboard polls
+  // Short-lived micro-cache (3s) to coalesce concurrent real-time dashboard polls; invalidated instantly on SSE events
   const realtimeCache = new Map<
     string,
     { expiresAt: number; etag: string; payload: Record<string, unknown> }
   >();
+  realtimeBus.subscribe(() => {
+    realtimeCache.clear();
+  });
+
+  // GET /api/telemetry/stream — Server-Sent Events (SSE) real-time push stream (P3)
+  router.get('/stream', (req, res) => {
+    const actor = resolveActor(req);
+    if (actor.role === 'it_settings') {
+      return res.status(403).json({ error: '403 Forbidden: IT Settings แยกสิทธิ์จากสตรีมข้อมูล SSHE' });
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    res.write(
+      `event: connected\ndata: ${JSON.stringify({
+        status: 'connected',
+        site_scope: actor.siteId,
+        server_time: new Date().toISOString(),
+      })}\n\n`
+    );
+
+    const unsubscribe = realtimeBus.subscribe((evt) => {
+      if (actor.siteId !== 'ALL' && evt.siteId && evt.siteId !== actor.siteId) return;
+      res.write(`event: update\ndata: ${JSON.stringify(evt)}\n\n`);
+    });
+
+    const heartbeat = setInterval(() => {
+      res.write(`event: ping\ndata: ${JSON.stringify({ ts: Date.now() })}\n\n`);
+    }, 25_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      res.end();
+    });
+    return;
+  });
 
   // GET /api/telemetry/kpi — Server-computed AI & System KPIs from PostgreSQL (Blueprint Page 7 & 8)
   router.get('/kpi', async (req, res) => {
@@ -315,7 +360,7 @@ export function createTelemetryRouter(): Router {
     }
 
     const db = getDb();
-    const [cardRows, actRows, queueStats, sheetsFeed] = await Promise.all([
+    const [cardRows, actRows, queueStats, sheetsFeed, dbPtwRows, dbAuditRows] = await Promise.all([
       db
         .select({
           socId: socCards.socId,
@@ -344,7 +389,30 @@ export function createTelemetryRouter(): Router {
       db.select().from(actionItems).limit(1000),
       getQueueStats(),
       getRealtimeSheetsFeed(forceRefresh),
+      db
+        .select()
+        .from(ptwPermits)
+        .where(effectiveSite !== 'ALL' ? eq(ptwPermits.siteId, effectiveSite) : undefined)
+        .orderBy(desc(ptwPermits.issueDate), desc(ptwPermits.createdAt))
+        .limit(500),
+      db
+        .select()
+        .from(auditFindings)
+        .where(effectiveSite !== 'ALL' ? eq(auditFindings.siteId, effectiveSite) : undefined)
+        .orderBy(desc(auditFindings.auditDate), desc(auditFindings.createdAt))
+        .limit(500),
     ]);
+
+    const mergedFeed = {
+      ...sheetsFeed,
+      synced_at:
+        dbPtwRows.length > 0 || dbAuditRows.length > 0
+          ? `pg-${dbPtwRows.length}-${dbAuditRows.length}-${dbPtwRows[0]?.updatedAt?.getTime() || 0}-${dbAuditRows[0]?.updatedAt?.getTime() || 0}`
+          : sheetsFeed.synced_at,
+      ptw: dbPtwRows.length > 0 ? dbPtwRows.map(mapPtwRowToSheetShape) : sheetsFeed.ptw,
+      audit_list:
+        dbAuditRows.length > 0 ? dbAuditRows.map(mapAuditRowToSheetShape) : sheetsFeed.audit_list,
+    };
 
     const dbLatencyMs = Date.now() - startedAt;
     const todayIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -391,7 +459,7 @@ export function createTelemetryRouter(): Router {
     }
 
     const modules = buildModulesAggregation({
-      feed: sheetsFeed,
+      feed: mergedFeed,
       siteFilter: effectiveSite,
       shiftFilter: effectiveShift,
       todayIso,
@@ -400,6 +468,8 @@ export function createTelemetryRouter(): Router {
     const payload = {
       server_time: new Date().toISOString(),
       db_latency_ms: dbLatencyMs,
+      ops_storage: dbPtwRows.length > 0 || dbAuditRows.length > 0 ? 'postgres' : 'snapshot',
+      sse_enabled: true,
       filters: { site: effectiveSite, shift: effectiveShift },
       soc_live: {
         total_cards: filteredCards.length,

@@ -41,7 +41,12 @@ export function gzipCompressionMiddleware(minBytes = 1024) {
       }
 
       const effectiveType = String(res.getHeader('Content-Type') || '');
-      if (!rawBuffer || rawBuffer.byteLength < minBytes || !COMPRESSIBLE_CONTENT_TYPE.test(effectiveType)) {
+      if (
+        !rawBuffer ||
+        rawBuffer.byteLength < minBytes ||
+        /^text\/event-stream/i.test(effectiveType) ||
+        !COMPRESSIBLE_CONTENT_TYPE.test(effectiveType)
+      ) {
         return originalSend(body as Parameters<Response['send']>[0]);
       }
 

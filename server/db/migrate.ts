@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
@@ -16,8 +17,10 @@ import { hashPassword } from '../lib/auth.ts';
 import { getDb, isDatabaseConfigured } from './client.ts';
 import {
   actionItems,
+  auditFindings,
   glossaryTerms,
   locations,
+  ptwPermits,
   recipients,
   reportPackages,
   socCards,
@@ -78,6 +81,46 @@ export async function ensureDatabaseReady(): Promise<void> {
   // Always ensure pilot user accounts exist on a newly migrated DB
   await ensurePilotUsersSeeded();
 
+  // Ensure P2 PostgreSQL tables (ptw_permits & audit_findings) exist and are idempotently seeded
+  await Promise.all([
+    db.execute(sql`
+      CREATE TABLE IF NOT EXISTS ptw_permits (
+        ptw_no text PRIMARY KEY,
+        issue_date text NOT NULL,
+        shift text NOT NULL DEFAULT 'Day',
+        site_id text NOT NULL DEFAULT 'RIG-ALPHA',
+        location_id text NOT NULL DEFAULT 'LOC-A-PD01',
+        permit_type text NOT NULL,
+        work_description text NOT NULL,
+        performing_authority text NOT NULL,
+        area_authority text NOT NULL,
+        simops_conflict text NOT NULL DEFAULT 'No',
+        isolation_loto text NOT NULL DEFAULT 'Not Required',
+        status text NOT NULL DEFAULT 'Pending Sign-off',
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      )
+    `),
+    db.execute(sql`
+      CREATE TABLE IF NOT EXISTS audit_findings (
+        audit_id text PRIMARY KEY,
+        audit_date text NOT NULL,
+        site_id text NOT NULL DEFAULT 'RIG-ALPHA',
+        area_zone text NOT NULL,
+        audit_type text NOT NULL,
+        checklist_ref text NOT NULL,
+        finding_type text NOT NULL,
+        finding_description text NOT NULL,
+        risk_rating text NOT NULL DEFAULT 'Medium',
+        auditor text NOT NULL,
+        action_owner text NOT NULL,
+        status text NOT NULL DEFAULT 'Open',
+        created_at timestamptz NOT NULL DEFAULT NOW(),
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      )
+    `),
+  ]);
+
   // Ensure performance composite & partial indexes exist (idempotent)
   await Promise.all([
     db.execute(sql`CREATE INDEX IF NOT EXISTS idx_soc_cards_site_observed ON soc_cards (site_id, observed_at DESC)`),
@@ -86,7 +129,70 @@ export async function ensureDatabaseReady(): Promise<void> {
     db.execute(
       sql`CREATE INDEX IF NOT EXISTS idx_background_jobs_claim ON background_jobs (priority DESC, created_at ASC, next_run_at) WHERE status = 'queued'`
     ),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_ptw_site_status ON ptw_permits (site_id, status)`),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_ptw_issue_date ON ptw_permits (issue_date DESC)`),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_audit_site_status ON audit_findings (site_id, status)`),
+    db.execute(sql`CREATE INDEX IF NOT EXISTS idx_audit_date ON audit_findings (audit_date DESC)`),
   ]);
+
+  // Seed initial 200 PTW & 200 Audit rows into PostgreSQL only when tables are empty
+  const [ptwCountRow, auditCountRow] = await Promise.all([
+    db.select({ c: sql<number>`count(*)::int` }).from(ptwPermits),
+    db.select({ c: sql<number>`count(*)::int` }).from(auditFindings),
+  ]);
+  if ((ptwCountRow[0]?.c ?? 0) === 0 || (auditCountRow[0]?.c ?? 0) === 0) {
+    try {
+      const snapPath = path.resolve(__dirname, '..', 'data', 'sheetsLiveSnapshot.json');
+      const snap = JSON.parse(fs.readFileSync(snapPath, 'utf8')) as {
+        ptw?: Array<Record<string, string>>;
+        audit_list?: Array<Record<string, string>>;
+      };
+      if ((ptwCountRow[0]?.c ?? 0) === 0 && Array.isArray(snap.ptw) && snap.ptw.length > 0) {
+        await db
+          .insert(ptwPermits)
+          .values(
+            snap.ptw.map((r) => ({
+              ptwNo: r.PTW_No,
+              issueDate: r.Issue_Date || '2026-12-26',
+              shift: r.Shift || 'Day',
+              siteId: r.Site_ID || 'RIG-ALPHA',
+              locationId: r.Location_ID || 'LOC-A-PD01',
+              permitType: r.Permit_Type || 'Cold Work',
+              workDescription: r.Work_Description || '',
+              performingAuthority: r.Performing_Authority || 'Deck Foreman',
+              areaAuthority: r.Area_Authority || 'Chanchai Aksorndet HSE Team Lead',
+              simopsConflict: r.SIMOPS_Conflict || 'No',
+              isolationLoto: r.Isolation_LOTO || 'Not Required',
+              status: r.Status || 'Active',
+            }))
+          )
+          .onConflictDoNothing();
+      }
+      if ((auditCountRow[0]?.c ?? 0) === 0 && Array.isArray(snap.audit_list) && snap.audit_list.length > 0) {
+        await db
+          .insert(auditFindings)
+          .values(
+            snap.audit_list.map((r) => ({
+              auditId: r.Audit_ID,
+              auditDate: r.Audit_Date || '2026-12-26',
+              siteId: r.Site_ID || 'RIG-ALPHA',
+              areaZone: r.Area_Zone || 'Pipe Deck',
+              auditType: r.Audit_Type || 'Housekeeping & Walkdown',
+              checklistRef: r.Checklist_Ref || 'CHK-01',
+              findingType: r.Finding_Type || 'Observation',
+              findingDescription: r.Finding_Description || '',
+              riskRating: r.Risk_Rating || 'Medium',
+              auditor: r.Auditor || 'Chanchai Aksorndet HSE Team Lead',
+              actionOwner: r.Action_Owner || 'Deck Foreman (Rig Alpha)',
+              status: r.Status || 'Open',
+            }))
+          )
+          .onConflictDoNothing();
+      }
+    } catch (err) {
+      console.warn('PTW/Audit initial seed warning:', err);
+    }
+  }
 
   // Sync updated SSHE Officer display name only if legacy names still exist (avoids 4 table scans per restart)
   const legacyReviewerNames = ['นภาวรรณ ศรีสุข (SSHE Officer)', 'Chanchai Aksorndet'];

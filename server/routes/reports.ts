@@ -3,7 +3,9 @@ import { Router } from 'express';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { reportPackages, socCards } from '../db/schema.ts';
+import { actionItems, reportPackages, socCards } from '../db/schema.ts';
+import { renderReportHtml, sendApprovedReportEmail } from '../integrations/email.ts';
+import { enqueueJob } from '../lib/jobs.ts';
 import { computeServerReportHash, mapReportToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { canManageReports, resolveActor } from '../middleware/actor.ts';
 
@@ -41,6 +43,39 @@ export function createReportsRouter(): Router {
       .orderBy(desc(reportPackages.createdAt));
 
     return res.json({ reports: rows.map(mapReportToDto) });
+  });
+
+  // GET /api/reports/:reportId/preview — Formal HTML report preview for Admin verification / Print-to-PDF
+  router.get('/:reportId/preview', async (req, res) => {
+    const actor = resolveActor(req);
+    if (actor.role === 'crew' || actor.role === 'it_settings') {
+      return res.status(403).json({ error: '403 Forbidden: หน้ารายงานสงวนสิทธิ์เฉพาะทีม SSHE และผู้บริหาร' });
+    }
+
+    const db = getDb();
+    const [report] = await db
+      .select()
+      .from(reportPackages)
+      .where(eq(reportPackages.reportId, req.params.reportId))
+      .limit(1);
+    if (!report) return res.status(404).json({ error: 'ไม่พบรายงาน' });
+    if (actor.siteId !== 'ALL' && report.siteId !== actor.siteId) {
+      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้' });
+    }
+
+    const [includedCards, includedActions] = await Promise.all([
+      report.includedSocIds.length > 0
+        ? db.select().from(socCards).where(inArray(socCards.socId, report.includedSocIds))
+        : Promise.resolve([]),
+      report.includedSocIds.length > 0
+        ? db.select().from(actionItems).where(inArray(actionItems.socId, report.includedSocIds))
+        : Promise.resolve([]),
+    ]);
+
+    const html = renderReportHtml(report, includedCards, includedActions);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.send(html);
   });
 
   router.post('/', async (req, res) => {
@@ -223,17 +258,43 @@ export function createReportsRouter(): Router {
       });
     }
 
-    const now = new Date();
-    const providerId = `MSG-${crypto.randomBytes(3).toString('hex').toUpperCase()}-QUEUED`;
+    if (req.body?.async === true) {
+      const { job, deduplicated } = await enqueueJob({
+        jobType: 'report_dispatch',
+        siteId: existing.siteId,
+        dedupeKey: `report_dispatch:${existing.reportId}:v${existing.reportVersion}:${currentHash}`,
+        priority: 8,
+        payload: { report_id: existing.reportId },
+      });
+      return res.status(202).json({
+        queued: true,
+        deduplicated,
+        job_id: job.jobId,
+        report: mapReportToDto(existing),
+      });
+    }
 
+    const [includedCards, includedActions] = await Promise.all([
+      existing.includedSocIds.length > 0
+        ? db.select().from(socCards).where(inArray(socCards.socId, existing.includedSocIds))
+        : Promise.resolve([]),
+      existing.includedSocIds.length > 0
+        ? db.select().from(actionItems).where(inArray(actionItems.socId, existing.includedSocIds))
+        : Promise.resolve([]),
+    ]);
+
+    const html = renderReportHtml(existing, includedCards, includedActions);
+    const dispatch = await sendApprovedReportEmail({ report: existing, html });
+
+    const now = new Date();
     const updated = await db.transaction(async (tx) => {
       const [row] = await tx
         .update(reportPackages)
         .set({
           status: 'Sent',
           sentAt: now,
-          providerId,
-          providerStatus: 'accepted_by_provider',
+          providerId: dispatch.provider_id,
+          providerStatus: dispatch.provider_status,
           updatedAt: now,
         })
         .where(eq(reportPackages.reportId, existing.reportId))
@@ -253,8 +314,12 @@ export function createReportsRouter(): Router {
       return row;
     });
 
-    await recordSystemEvent(db, { actor: actor.id, event_type: 'report_send', cost_thb: 0.05 });
-    return res.json({ report: mapReportToDto(updated) });
+    await recordSystemEvent(db, {
+      actor: actor.id,
+      event_type: 'report_send',
+      cost_thb: dispatch.mode === 'resend' ? 0.05 : 0,
+    });
+    return res.json({ report: mapReportToDto(updated), delivery_mode: dispatch.mode });
   });
 
   router.post('/:reportId/cancel', async (req, res) => {

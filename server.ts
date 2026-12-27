@@ -13,6 +13,8 @@ import {
   runGeminiOcr,
   runGeminiTranslate,
 } from './server/lib/ai.ts';
+import { isEmailProviderConfigured, isEmailSendingEnabled } from './server/integrations/email.ts';
+import { isGoogleSheetsConfigured } from './server/integrations/sheets.ts';
 import { isAuthRequired, isJwtSecretConfigured } from './server/lib/auth.ts';
 import {
   getQueueStats,
@@ -29,6 +31,7 @@ import { createFilesRouter } from './server/routes/files.ts';
 import { createJobsRouter, createTelemetryRouter } from './server/routes/jobs.ts';
 import { createMetaRouter } from './server/routes/meta.ts';
 import { createReportsRouter } from './server/routes/reports.ts';
+import { createWebhooksRouter } from './server/routes/webhooks.ts';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -201,6 +204,11 @@ async function createServer() {
         running: isWorkerRunning(),
         queue,
       },
+      integrations: {
+        sheets_configured: isGoogleSheetsConfigured(),
+        email_configured: isEmailProviderConfigured(),
+        email_sending_enabled: isEmailSendingEnabled(),
+      },
       database,
       cors_origins_count: ALLOWED_ORIGINS.size,
       rate_limit: { max: AI_RATE_LIMIT_MAX, window_ms: AI_RATE_LIMIT_WINDOW_MS },
@@ -211,6 +219,7 @@ async function createServer() {
   // Mount Backend Phase 2 Auth & Private File Storage APIs
   app.use('/api/auth', createAuthRouter());
   app.use('/api/files', createFilesRouter());
+  app.use('/api/webhooks', createWebhooksRouter());
 
   // Mount Backend Phase 3 Job Queue & Live Telemetry KPI APIs
   app.use('/api/jobs', requireAuthenticatedIfEnabled, createJobsRouter());

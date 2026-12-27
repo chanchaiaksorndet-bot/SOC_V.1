@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  escapeHtml,
+  mapEmailWebhookStatus,
+  renderReportHtml,
+  sendApprovedReportEmail,
+} from './integrations/email.ts';
+import { formatActionRow, formatSocApprovedRow } from './integrations/sheets.ts';
+import type { DbActionItem, DbReportPackage, DbSocCard } from './db/schema.ts';
+
+const now = new Date('2026-12-27T05:00:00.000Z');
+
+const sampleCard: DbSocCard = {
+  socId: 'SOC-2612-0001',
+  clientId: 'cli-0001',
+  siteId: 'RIG-ALPHA',
+  locationId: 'LOC-A-PD01',
+  shift: 'Night',
+  reportDate: '2026-12-26',
+  observedAt: now,
+  submittedAt: now,
+  authorId: 'usr-crew-01',
+  authorName: 'สมชาย ใจดี',
+  language: 'th',
+  inputMethod: 'photo',
+  status: '06_approved',
+  fileId: 'FILE-1',
+  fileCount: 1,
+  rawText: 'ยังไม่ได้เปลี่ยนสลิง',
+  confirmedText: 'ยังไม่ได้เปลี่ยนสลิง',
+  immediateAction: 'ติดป้ายเตือน',
+  modelVersion: 'gemini-2.5-flash',
+  illegibleFlag: false,
+  needsHumanTranscribe: false,
+  blurWarning: false,
+  translationDraft: 'Damaged lifting sling has not yet been replaced.',
+  immediateActionEn: 'Tagged Do Not Use.',
+  approvedEn: 'Damaged lifting sling has not yet been replaced.',
+  suggestedCategory: 'Lifting & Rigging',
+  category: 'Lifting & Rigging',
+  suggestedSeverity: 'High',
+  severity: 'High',
+  revision: 2,
+  reviewerId: 'usr-sshe-01',
+  reviewerName: 'นภาวรรณ ศรีสุข',
+  reviewedAt: now,
+  returnReason: null,
+  returnField: null,
+  negationAlert: ['ยังไม่ได้'],
+  aiTranslationAccurate: true,
+  aiCategoryAccurate: true,
+  criticalErrorCaught: false,
+  syncStatus: 'queued',
+  syncedAt: null,
+  syncAttempts: 0,
+  syncError: null,
+  createdAt: now,
+  updatedAt: now,
+};
+
+const sampleAction: DbActionItem = {
+  actionId: 'ACT-2612-001',
+  socId: 'SOC-2612-0001',
+  description: 'Replace lifting sling and check color tag',
+  owner: 'Deck Foreman',
+  dueDate: '2026-12-29',
+  status: 'Open',
+  evidence: null,
+  verifiedBy: null,
+  verifiedAt: null,
+  createdAt: now,
+};
+
+test('Google Sheets formatSocApprovedRow and formatActionRow follow Blueprint Page 5 column contracts', () => {
+  const cardRow = formatSocApprovedRow(sampleCard, '2026-12-27T05:00:00.000Z');
+  assert.equal(cardRow.length, 13);
+  assert.equal(cardRow[0], 'SOC-2612-0001');
+  assert.equal(cardRow[5], 'TH');
+  assert.equal(cardRow[6], 'Damaged lifting sling has not yet been replaced.');
+  assert.equal(cardRow[10], 'r2');
+
+  const actRow = formatActionRow(sampleAction);
+  assert.equal(actRow.length, 9);
+  assert.equal(actRow[0], 'ACT-2612-001');
+  assert.equal(actRow[1], 'SOC-2612-0001');
+  assert.equal(actRow[5], 'Open');
+});
+
+test('renderReportHtml escapes XSS payloads and includes report version & approval fingerprint', () => {
+  assert.equal(escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+
+  const html = renderReportHtml(
+    {
+      reportId: 'RPT-2612-D01',
+      cadence: 'Daily',
+      siteId: 'RIG-ALPHA',
+      periodLabel: '27 Dec 2026',
+      reportVersion: 2,
+      summaryNote: 'Summary <script>bad()</script>',
+      approvalHash: 'SHA256-ABCDEF1234567890',
+      approvedBy: 'วิชัย พิทักษ์กิจ',
+      approvedAt: now,
+      recipientList: ['oim@offshore.example'],
+    },
+    [sampleCard],
+    [sampleAction]
+  );
+
+  assert.ok(html.includes('RPT-2612-D01'));
+  assert.ok(html.includes('v2'));
+  assert.ok(html.includes('SHA256-ABCDEF1234567890'));
+  assert.ok(html.includes('Damaged lifting sling has not yet been replaced.'));
+  assert.ok(html.includes('ACT-2612-001'));
+  assert.equal(html.includes('<script>bad()</script>'), false);
+});
+
+test('T06 DR Safety Guard prevents live email dispatch when EMAIL_SENDING_ENABLED is not true', async () => {
+  const prev = process.env.EMAIL_SENDING_ENABLED;
+  process.env.EMAIL_SENDING_ENABLED = 'false';
+
+  const mockReport: DbReportPackage = {
+    reportId: 'RPT-2612-D01',
+    cadence: 'Daily',
+    siteId: 'RIG-ALPHA',
+    periodLabel: '27 Dec 2026',
+    reportVersion: 1,
+    includedSocIds: ['SOC-2612-0001'],
+    recipientList: ['oim@offshore.example'],
+    summaryNote: 'Test',
+    includePdfAttachment: true,
+    status: 'Approved',
+    approvalHash: 'SHA256-TEST',
+    approvedBy: 'Admin',
+    approvedAt: now,
+    sentAt: null,
+    providerId: null,
+    providerStatus: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  try {
+    const res = await sendApprovedReportEmail({ report: mockReport, html: '<p>test</p>' });
+    assert.equal(res.mode, 'staged_disabled');
+    assert.equal(res.provider_status, 'staged_disabled');
+    assert.ok(res.provider_id.startsWith('STAGED-'));
+  } finally {
+    if (prev === undefined) delete process.env.EMAIL_SENDING_ENABLED;
+    else process.env.EMAIL_SENDING_ENABLED = prev;
+  }
+});
+
+test('mapEmailWebhookStatus separates accepted_by_provider from delivered_confirmed and bounced', () => {
+  assert.equal(mapEmailWebhookStatus('email.delivered'), 'delivered_confirmed');
+  assert.equal(mapEmailWebhookStatus('email.bounced'), 'bounced');
+  assert.equal(mapEmailWebhookStatus('email.complained'), 'complained');
+  assert.equal(mapEmailWebhookStatus('email.sent'), 'accepted_by_provider');
+  assert.equal(mapEmailWebhookStatus('unknown.event'), null);
+});

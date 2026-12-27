@@ -632,6 +632,14 @@ export function createCardsRouter(): Router {
       })
       .returning();
 
+    await enqueueJob({
+      jobType: 'sheets_sync',
+      socId: card.socId,
+      siteId: card.siteId,
+      priority: 1,
+      payload: { action_id: inserted.actionId },
+    });
+
     return res.status(201).json({ action: mapActionToDto(inserted) });
   });
 
@@ -679,6 +687,16 @@ export function createActionsRouter(): Router {
       })
       .where(eq(actionItems.actionId, existing.actionId))
       .returning();
+
+    if (card) {
+      await enqueueJob({
+        jobType: 'sheets_sync',
+        socId: card.socId,
+        siteId: card.siteId,
+        priority: 1,
+        payload: { action_id: updated.actionId, status: updated.status },
+      });
+    }
 
     return res.json({ action: mapActionToDto(updated) });
   });

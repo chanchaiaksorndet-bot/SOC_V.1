@@ -1,16 +1,20 @@
 import crypto from 'crypto';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { detectNegationTerms } from '../../src/lib/cer.ts';
 import { getDb, getPool, isDatabaseConfigured } from '../db/client.ts';
 import {
+  actionItems,
   backgroundJobs,
   glossaryTerms,
+  reportPackages,
   socCards,
   socFiles,
   type DbBackgroundJob,
 } from '../db/schema.ts';
+import { renderReportHtml, sendApprovedReportEmail } from '../integrations/email.ts';
+import { syncCardAndActionsToSheets } from '../integrations/sheets.ts';
 import { runGeminiOcr, runGeminiTranslate } from './ai.ts';
-import { recordSystemEvent } from './mappers.ts';
+import { computeServerReportHash, recordSystemEvent } from './mappers.ts';
 import { readPrivateFileBuffer } from './storage.ts';
 
 export type BackgroundJobType = 'ocr_card' | 'translate_card' | 'sheets_sync' | 'report_dispatch';
@@ -232,9 +236,15 @@ async function executeJob(job: DbBackgroundJob): Promise<Record<string, unknown>
     const [card] = await db.select().from(socCards).where(eq(socCards.socId, job.socId)).limit(1);
     if (!card) throw new Error(`Card ${job.socId} not found`);
 
-    // Phase 3 prepares the idempotent row contract for Phase 4 Google Sheets API v4 connector
+    const relatedActions = await db
+      .select()
+      .from(actionItems)
+      .where(eq(actionItems.socId, card.socId));
+
+    const t0 = Date.now();
     const now = new Date();
-    const sheetsConfigured = Boolean(process.env.GOOGLE_SHEETS_ID?.trim());
+    const syncOutcome = await syncCardAndActionsToSheets(card, relatedActions, now.toISOString());
+    const durationMs = Date.now() - t0;
 
     await db
       .update(socCards)
@@ -251,23 +261,88 @@ async function executeJob(job: DbBackgroundJob): Promise<Record<string, unknown>
       actor: 'system/worker',
       event_type: 'sheets_sync',
       soc_id: card.socId,
-      duration_ms: 120,
+      duration_ms: durationMs,
       cost_thb: 0.02,
     });
 
     return {
       soc_id: card.socId,
       revision: card.revision,
-      mode: sheetsConfigured ? 'sheets_api_ready' : 'staged_local_sync',
+      mode: syncOutcome.mode,
+      card_operation: syncOutcome.cardOperation || 'staged',
+      actions_synced: syncOutcome.actionsSynced,
       synced_at: now.toISOString(),
     };
   }
 
   if (job.jobType === 'report_dispatch') {
+    const reportId = String(job.payload.report_id || '');
+    if (!reportId) throw new Error('Missing report_id on report_dispatch job');
+
+    const [report] = await db
+      .select()
+      .from(reportPackages)
+      .where(eq(reportPackages.reportId, reportId))
+      .limit(1);
+    if (!report) throw new Error(`Report ${reportId} not found`);
+
+    // Double-check T04 Approval Hash Gate inside worker before dispatching
+    const currentHash = computeServerReportHash({
+      cadence: report.cadence,
+      period_label: report.periodLabel,
+      included_soc_ids: report.includedSocIds,
+      recipient_list: report.recipientList,
+      summary_note: report.summaryNote,
+      include_pdf_attachment: report.includePdfAttachment,
+    });
+    if (report.status !== 'Approved' || report.approvalHash !== currentHash) {
+      throw new Error('APPROVAL_HASH_MISMATCH: report modified after approval');
+    }
+
+    const includedCards =
+      report.includedSocIds.length > 0
+        ? await db.select().from(socCards).where(inArray(socCards.socId, report.includedSocIds))
+        : [];
+    const includedActions =
+      report.includedSocIds.length > 0
+        ? await db.select().from(actionItems).where(inArray(actionItems.socId, report.includedSocIds))
+        : [];
+
+    const html = renderReportHtml(report, includedCards, includedActions);
+    const dispatch = await sendApprovedReportEmail({ report, html });
+
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx
+        .update(reportPackages)
+        .set({
+          status: 'Sent',
+          sentAt: now,
+          providerId: dispatch.provider_id,
+          providerStatus: dispatch.provider_status,
+          updatedAt: now,
+        })
+        .where(eq(reportPackages.reportId, report.reportId));
+
+      if (report.includedSocIds.length > 0) {
+        await tx
+          .update(socCards)
+          .set({ status: '07_report_approved', updatedAt: now })
+          .where(and(inArray(socCards.socId, report.includedSocIds), eq(socCards.status, '06_approved')));
+      }
+    });
+
+    await recordSystemEvent(db, {
+      actor: 'system/worker',
+      event_type: 'report_send',
+      cost_thb: dispatch.mode === 'resend' ? 0.05 : 0,
+    });
+
     return {
-      report_id: job.payload.report_id || null,
-      dispatched: true,
-      mode: process.env.EMAIL_PROVIDER ? 'provider_configured' : 'staged_dispatch',
+      report_id: report.reportId,
+      provider_id: dispatch.provider_id,
+      provider_status: dispatch.provider_status,
+      mode: dispatch.mode,
     };
   }
 

@@ -22,6 +22,7 @@ import {
 import { computeKpiSummary } from '../lib/kpi.ts';
 import { computeServerReportHash } from '../lib/mappers.ts';
 import { evaluateT06DrChecks } from '../lib/opsChecks.ts';
+import { buildModulesAggregation, getRealtimeSheetsFeed } from '../lib/realtimeDashboard.ts';
 import { getStorageBackendName } from '../lib/storage.ts';
 import { canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
 
@@ -270,6 +271,146 @@ export function createTelemetryRouter(): Router {
         storage_backend: getStorageBackendName(),
       },
       checked_at: new Date().toISOString(),
+    });
+  });
+
+  // GET /api/telemetry/realtime-dashboard — Unified real-time SSHE Operations + PTW + SOC Pending + Audit List telemetry
+  router.get('/realtime-dashboard', async (req, res) => {
+    const actor = resolveActor(req);
+    if (actor.role === 'it_settings') {
+      return res.status(403).json({ error: '403 Forbidden: IT Settings แยกสิทธิ์จากข้อมูลแดชบอร์ด SSHE' });
+    }
+
+    const startedAt = Date.now();
+    const requestedSite = String(req.query.site || 'ALL').trim().toUpperCase();
+    const effectiveSite =
+      actor.siteId !== 'ALL'
+        ? actor.siteId
+        : requestedSite === 'RIG-ALPHA' || requestedSite === 'RIG-BRAVO'
+        ? requestedSite
+        : 'ALL';
+    const requestedShift = String(req.query.shift || 'ALL').trim();
+    const effectiveShift =
+      requestedShift === 'Day' || requestedShift === 'Night' ? requestedShift : 'ALL';
+    const forceRefresh = req.query.refresh === '1';
+
+    const db = getDb();
+    const [cardRows, actRows, queueStats, sheetsFeed] = await Promise.all([
+      db
+        .select({
+          socId: socCards.socId,
+          reportDate: socCards.reportDate,
+          shift: socCards.shift,
+          siteId: socCards.siteId,
+          locationId: socCards.locationId,
+          language: socCards.language,
+          status: socCards.status,
+          category: socCards.category,
+          suggestedCategory: socCards.suggestedCategory,
+          severity: socCards.severity,
+          suggestedSeverity: socCards.suggestedSeverity,
+          approvedEn: socCards.approvedEn,
+          translationDraft: socCards.translationDraft,
+          syncStatus: socCards.syncStatus,
+          observedAt: socCards.observedAt,
+        })
+        .from(socCards)
+        .where(effectiveSite !== 'ALL' ? eq(socCards.siteId, effectiveSite) : undefined)
+        .orderBy(desc(socCards.observedAt)),
+      db.select().from(actionItems),
+      getQueueStats(),
+      getRealtimeSheetsFeed(forceRefresh),
+    ]);
+
+    const dbLatencyMs = Date.now() - startedAt;
+    const todayIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    const filteredCards = cardRows.filter(
+      (c) => effectiveShift === 'ALL' || c.shift === effectiveShift
+    );
+    const approvedCards = filteredCards.filter(
+      (c) => c.status === '06_approved' || c.status === '07_report_approved'
+    );
+    const scopedSocIds = new Set(filteredCards.map((c) => c.socId));
+    const scopedActions = actRows.filter((a) => scopedSocIds.has(a.socId));
+    const openActions = scopedActions.filter((a) => a.status !== 'Closed');
+    const overdueActions = openActions.filter((a) => a.dueDate < todayIso);
+
+    const catMap = new Map<string, { total: number; highCrit: number }>();
+    const sevMap: Record<string, { total: number; day: number; night: number }> = {
+      Critical: { total: 0, day: 0, night: 0 },
+      High: { total: 0, day: 0, night: 0 },
+      Medium: { total: 0, day: 0, night: 0 },
+      Low: { total: 0, day: 0, night: 0 },
+    };
+    const dailyMap = new Map<string, { date: string; total: number; day: number; night: number }>();
+
+    for (const c of approvedCards) {
+      const cat = c.category || c.suggestedCategory || 'Uncategorized';
+      const sev = c.severity || c.suggestedSeverity || 'Medium';
+      const isHc = sev === 'Critical' || sev === 'High';
+      const prevCat = catMap.get(cat) || { total: 0, highCrit: 0 };
+      prevCat.total++;
+      if (isHc) prevCat.highCrit++;
+      catMap.set(cat, prevCat);
+
+      if (!sevMap[sev]) sevMap[sev] = { total: 0, day: 0, night: 0 };
+      sevMap[sev].total++;
+      if (c.shift === 'Day') sevMap[sev].day++;
+      else sevMap[sev].night++;
+
+      const prevDay = dailyMap.get(c.reportDate) || { date: c.reportDate, total: 0, day: 0, night: 0 };
+      prevDay.total++;
+      if (c.shift === 'Day') prevDay.day++;
+      else prevDay.night++;
+      dailyMap.set(c.reportDate, prevDay);
+    }
+
+    const modules = buildModulesAggregation({
+      feed: sheetsFeed,
+      siteFilter: effectiveSite,
+      shiftFilter: effectiveShift,
+      todayIso,
+    });
+
+    return res.json({
+      server_time: new Date().toISOString(),
+      db_latency_ms: dbLatencyMs,
+      filters: { site: effectiveSite, shift: effectiveShift },
+      soc_live: {
+        total_cards: filteredCards.length,
+        approved_cards: approvedCards.length,
+        day_cards: approvedCards.filter((c) => c.shift === 'Day').length,
+        night_cards: approvedCards.filter((c) => c.shift === 'Night').length,
+        high_critical: (sevMap.Critical?.total || 0) + (sevMap.High?.total || 0),
+        critical: sevMap.Critical?.total || 0,
+        high: sevMap.High?.total || 0,
+        positive_count: approvedCards.filter((c) => c.category === 'Positive Observation').length,
+        actions_total: scopedActions.length,
+        actions_open: openActions.length,
+        actions_closed: scopedActions.length - openActions.length,
+        actions_overdue: overdueActions.length,
+        worker_queue: queueStats,
+        by_category: Array.from(catMap.entries())
+          .map(([label, v]) => ({ label, total: v.total, high_crit: v.highCrit }))
+          .sort((a, b) => b.total - a.total),
+        by_severity: ['Critical', 'High', 'Medium', 'Low'].map((sev) => ({
+          severity: sev,
+          ...sevMap[sev],
+        })),
+        daily_trend: Array.from(dailyMap.values()).sort((a, b) => a.date.localeCompare(b.date)),
+        recent_cards: approvedCards.slice(0, 12).map((c) => ({
+          soc_id: c.socId,
+          report_date: c.reportDate,
+          shift: c.shift,
+          site_id: c.siteId,
+          location_id: c.locationId,
+          category: c.category || c.suggestedCategory || '—',
+          severity: c.severity || c.suggestedSeverity || 'Medium',
+          summary: c.approvedEn || c.translationDraft,
+        })),
+      },
+      modules,
     });
   });
 

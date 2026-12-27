@@ -99,6 +99,7 @@ export interface UiDictionary {
   };
   pages: {
     dashboard: {
+      realtimeTitle: string;
       ssheTitle: string;
       aiTitle: string;
       scopeLabel: string;
@@ -106,6 +107,7 @@ export interface UiDictionary {
       shiftAll: string;
       shiftDay: string;
       shiftNight: string;
+      tabRealtime: string;
       tabSshe: string;
       tabAi: string;
       itBlockedTitle: string;
@@ -228,6 +230,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
+        realtimeTitle: 'แดชบอร์ด Real-time (SOC · PTW · Pending · Audit)',
         ssheTitle: 'แดชบอร์ดปฏิบัติการ SSHE (SSHE Operations)',
         aiTitle: 'แดชบอร์ดประสิทธิภาพ AI และระบบ (AI & System KPI)',
         scopeLabel: 'ขอบเขต',
@@ -235,6 +238,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftAll: 'ทั้ง 2 กะ',
         shiftDay: 'กะเช้า',
         shiftNight: 'กะดึก',
+        tabRealtime: 'Real-time สด',
         tabSshe: 'SSHE Operations',
         tabAi: 'AI & System KPI',
         itBlockedTitle: 'สิทธิ์ผู้ดูแลบัญชีถูกแยกออกจากข้อมูลบัตร SSHE',
@@ -356,6 +360,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
+        realtimeTitle: 'Real-Time Offshore SSHE Control Center (SOC · PTW · Audit)',
         ssheTitle: 'SSHE Operations Dashboard',
         aiTitle: 'AI & System Performance Dashboard',
         scopeLabel: 'Scope',
@@ -363,6 +368,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftAll: 'All Shifts',
         shiftDay: 'Day Shift',
         shiftNight: 'Night Shift',
+        tabRealtime: 'Real-time Live',
         tabSshe: 'SSHE Operations',
         tabAi: 'AI & System KPI',
         itBlockedTitle: 'IT Access Admin is separated from SSHE card data',
@@ -484,6 +490,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
     },
     pages: {
       dashboard: {
+        realtimeTitle: 'リアルタイムSSHE運用コントロールセンター（SOC・PTW・監査）',
         ssheTitle: 'SSHE運用ダッシュボード',
         aiTitle: 'AI・システムパフォーマンスKPI',
         scopeLabel: '対象範囲',
@@ -491,6 +498,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
         shiftAll: '全シフト',
         shiftDay: '日勤',
         shiftNight: '夜勤',
+        tabRealtime: 'リアルタイム',
         tabSshe: 'SSHE運用',
         tabAi: 'AI・システムKPI',
         itBlockedTitle: 'IT管理権限はSSHEカードデータから分離されています',

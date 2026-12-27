@@ -8,6 +8,7 @@ import {
   sendApprovedReportEmail,
 } from './integrations/email.ts';
 import { formatActionRow, formatSocApprovedRow } from './integrations/sheets.ts';
+import { buildModulesAggregation, getRealtimeSheetsFeed } from './lib/realtimeDashboard.ts';
 import type { DbActionItem, DbReportPackage, DbSocCard } from './db/schema.ts';
 
 const now = new Date('2026-12-27T05:00:00.000Z');
@@ -190,4 +191,23 @@ test('renderReportHtml supports Thai, English, and Japanese with SVG flag langua
   assert.ok(jaHtml.includes('<html lang="ja">'));
   assert.ok(jaHtml.includes('承認済み安全観察カード'));
   assert.ok(jaHtml.includes('__setSocReportLang'));
+});
+
+test('realtimeDashboard aggregates 200-row PTW, SOC Pending Item, and Audit List feeds accurately', async () => {
+  const feed = await getRealtimeSheetsFeed(false);
+  assert.equal(feed.ptw.length, 200);
+  assert.equal(feed.soc_pending.length, 200);
+  assert.equal(feed.audit_list.length, 200);
+
+  const agg = buildModulesAggregation({
+    feed,
+    siteFilter: 'ALL',
+    shiftFilter: 'ALL',
+    todayIso: '2026-12-27',
+  });
+  assert.equal(agg.ptw.total, 200);
+  assert.equal(agg.soc_pending.total, 200);
+  assert.equal(agg.audit_list.total, 200);
+  assert.ok(agg.ptw.by_type.length >= 5);
+  assert.ok(agg.audit_list.compliance_pct > 0);
 });

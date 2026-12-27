@@ -5,17 +5,19 @@ import {
   BarChart3,
   Clock,
   EyeOff,
+  Radio,
   ShieldCheck,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
 import { useUiLanguage } from '../lib/i18n';
+import RealtimeOpsDashboard from '../components/RealtimeOpsDashboard';
 import { SEVERITY_LEVELS, SSHE_CATEGORIES, type LanguageCode, type SeverityLevel } from '../types/soc';
 import { computeCER, formatThaiDateTime } from '../lib/cer';
 
 export default function DashboardPage() {
   const { t } = useUiLanguage();
   const { cards, actions, locations, events, activeUser, setRoute } = useSocStore();
-  const [activeTab, setActiveTab] = useState<'sshe' | 'ai'>('sshe');
+  const [activeTab, setActiveTab] = useState<'realtime' | 'sshe' | 'ai'>('realtime');
   const [shiftFilter, setShiftFilter] = useState<'ALL' | 'Day' | 'Night'>('ALL');
 
   // Filter cards by site scope & shift (privacy: reporter names & photos are never exposed here)
@@ -209,7 +211,9 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
-            {activeTab === 'sshe'
+            {activeTab === 'realtime'
+              ? t.pages.dashboard.realtimeTitle
+              : activeTab === 'sshe'
               ? t.pages.dashboard.ssheTitle
               : t.pages.dashboard.aiTitle}
           </h2>
@@ -246,8 +250,18 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          {/* Dual Dashboard Tab */}
+          {/* Triple Dashboard Tab */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setActiveTab('realtime')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                activeTab === 'realtime' ? 'bg-white text-[#0F2942] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Radio className="w-3.5 h-3.5 text-emerald-600" />
+              {t.pages.dashboard.tabRealtime}
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('sshe')}
@@ -271,6 +285,9 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+
+      {/* ================= TAB 0: REAL-TIME LIVE CONTROL CENTER ================= */}
+      {activeTab === 'realtime' && <RealtimeOpsDashboard shiftFilter={shiftFilter} />}
 
       {/* ================= TAB 1: SSHE OPERATIONS DASHBOARD ================= */}
       {activeTab === 'sshe' && (

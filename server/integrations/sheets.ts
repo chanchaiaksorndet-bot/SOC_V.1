@@ -230,3 +230,33 @@ export async function syncCardAndActionsToSheets(
     actionsSynced: relatedActions.length,
   };
 }
+
+/**
+ * Reads rows from a named Google Sheets tab as array of key-value objects (header row = keys).
+ * Returns null if Google Sheets credentials are not configured or read fails.
+ */
+export async function readGoogleSheetTabAsObjects(
+  tabName: string,
+  rangeSuffix = 'A1:N500'
+): Promise<Array<Record<string, string>> | null> {
+  if (!isGoogleSheetsConfigured()) return null;
+  const spreadsheetId = process.env.GOOGLE_SHEETS_ID!.trim();
+  const token = await getGoogleAccessToken();
+  const range = `${tabName}!${rangeSuffix}`;
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { values?: string[][] };
+  const rows = data.values || [];
+  if (rows.length < 2) return [];
+  const headers = rows[0].map((h) => String(h || '').trim());
+  return rows.slice(1).map((r) => {
+    const obj: Record<string, string> = {};
+    headers.forEach((h, idx) => {
+      if (h) obj[h] = String(r[idx] ?? '');
+    });
+    return obj;
+  });
+}

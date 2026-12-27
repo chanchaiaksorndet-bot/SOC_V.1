@@ -3,6 +3,7 @@ import { BookOpen, MapPin, Plus, RotateCcw, Shield, Trash2, UserPlus, Users } fr
 import { useSocStore } from '../context/SocStore';
 import { DEMO_USERS } from '../data/seedData';
 import { apiUrl, getApiHeaders } from '../lib/api';
+import { useUiLanguage } from '../lib/i18n';
 import type { ReportCadence, ShiftCode, UserRole } from '../types/soc';
 
 interface DbUserDto {
@@ -18,6 +19,7 @@ interface DbUserDto {
 }
 
 export default function AdminSettingsPage() {
+  const { t } = useUiLanguage();
   const {
     activeUser,
     storageMode,
@@ -201,10 +203,8 @@ export default function AdminSettingsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">ตั้งค่าระบบ คลังศัพท์ SSHE พื้นที่ และสิทธิ์บัญชี</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            สิทธิ์ดูแลบัญชีไม่ให้สิทธิ์อ่านข้อความบัตรทุกใบโดยอัตโนมัติ · การเพิ่มคลังศัพท์จะมีผลทันทีกับ Gemini AI OCR และ Translation
-          </p>
+          <h2 className="text-lg font-semibold text-slate-900">{t.pages.adminSettings.title}</h2>
+          <p className="text-xs text-slate-500 mt-0.5">{t.pages.adminSettings.subtitle}</p>
         </div>
 
         <button
@@ -213,7 +213,7 @@ export default function AdminSettingsPage() {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          รีเซ็ตชุดสาธิต 30 ใบ
+          {t.pages.adminSettings.resetDemoBtn}
         </button>
       </div>
 
@@ -221,10 +221,10 @@ export default function AdminSettingsPage() {
       <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
         {(
           [
-            { id: 'glossary', label: `คลังศัพท์ SSHE (${glossary.length})`, icon: BookOpen },
-            { id: 'locations', label: `พื้นที่แท่น (${locations.length})`, icon: MapPin },
-            { id: 'recipients', label: `ผู้รับรายงาน (${recipients.length})`, icon: Users },
-            { id: 'accounts', label: 'บัญชีและขอบเขตสิทธิ์', icon: Shield },
+            { id: 'glossary', label: `${t.pages.adminSettings.tabGlossary} (${glossary.length})`, icon: BookOpen },
+            { id: 'locations', label: `${t.pages.adminSettings.tabLocations} (${locations.length})`, icon: MapPin },
+            { id: 'recipients', label: `${t.pages.adminSettings.tabRecipients} (${recipients.length})`, icon: Users },
+            { id: 'accounts', label: t.pages.adminSettings.tabAccounts, icon: Shield },
           ] as const
         ).map((item) => {
           const Icon = item.icon;

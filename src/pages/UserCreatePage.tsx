@@ -12,6 +12,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import type { InputMethod, LanguageCode, ShiftCode } from '../types/soc';
 import { generateUUID } from '../lib/cer';
 import { SAMPLE_CARD_SPECS, renderSampleCardDataUrl } from '../lib/sampleCards';
@@ -45,6 +46,7 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 export default function UserCreatePage() {
+  const { t } = useUiLanguage();
   const {
     activeUser,
     locations,
@@ -247,7 +249,7 @@ export default function UserCreatePage() {
             onClick={() => setRoute('/user/history')}
             className="text-xs font-medium text-amber-300 hover:text-amber-200 underline whitespace-nowrap"
           >
-            ดูร่างที่รอส่ง
+            {t.pages.userCreate.viewPendingDrafts}
           </button>
         </div>
       )}
@@ -257,9 +259,9 @@ export default function UserCreatePage() {
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-lg p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">01. สร้างบัตรสังเกตการณ์ความปลอดภัย (SOC Card)</h2>
+              <h2 className="text-lg font-semibold text-slate-900">{t.pages.userCreate.title}</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                แท่น: {userSiteId} · ผู้เขียน: {activeUser.name} · รหัสคำขอ: <span className="font-mono">{clientId.slice(0, 8)}</span>
+                {t.pages.userCreate.rigLabel}: {userSiteId} · {t.pages.userCreate.authorLabel}: {activeUser.name} · {t.pages.userCreate.requestIdLabel}: <span className="font-mono">{clientId.slice(0, 8)}</span>
               </p>
             </div>
           </div>
@@ -267,7 +269,7 @@ export default function UserCreatePage() {
           {/* Step A: Language, Shift, Location Hierarchy */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">ภาษาต้นฉบับ</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.pages.userCreate.sourceLanguage}</label>
               <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-lg">
                 {(
                   [
@@ -293,12 +295,12 @@ export default function UserCreatePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">กะปฏิบัติงาน</label>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">{t.pages.userCreate.shiftLabel}</label>
               <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg">
                 {(
                   [
-                    { code: 'Day', label: 'กะเช้า (06–18)' },
-                    { code: 'Night', label: 'กะดึก (18–06)' },
+                    { code: 'Day', label: t.pages.userCreate.shiftDay },
+                    { code: 'Night', label: t.pages.userCreate.shiftNight },
                   ] as const
                 ).map((item) => (
                   <button

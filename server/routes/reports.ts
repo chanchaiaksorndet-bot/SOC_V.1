@@ -4,7 +4,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
 import { actionItems, reportPackages, socCards } from '../db/schema.ts';
-import { renderReportHtml, sendApprovedReportEmail } from '../integrations/email.ts';
+import { parseReportHtmlLanguage, renderReportHtml, sendApprovedReportEmail } from '../integrations/email.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { computeServerReportHash, mapReportToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { canManageReports, resolveActor } from '../middleware/actor.ts';
@@ -72,7 +72,8 @@ export function createReportsRouter(): Router {
         : Promise.resolve([]),
     ]);
 
-    const html = renderReportHtml(report, includedCards, includedActions);
+    const lang = parseReportHtmlLanguage(req.query.lang);
+    const html = renderReportHtml(report, includedCards, includedActions, lang);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'private, no-store');
     return res.send(html);

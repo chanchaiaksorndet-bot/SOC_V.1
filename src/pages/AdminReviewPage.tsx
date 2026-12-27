@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import {
   SEVERITY_LEVELS,
   SSHE_CATEGORIES,
@@ -24,6 +25,7 @@ import { formatThaiDateTime, hasNegationMismatch } from '../lib/cer';
 type QueueFilter = 'pending' | 'approved' | 'returned' | 'all';
 
 export default function AdminReviewPage() {
+  const { t } = useUiLanguage();
   const {
     cards,
     actions,
@@ -255,9 +257,9 @@ export default function AdminReviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">04–06. โต๊ะตรวจรับรอง SSHE (Side-by-Side Review)</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{t.pages.adminReview.title}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            ขอบเขตแท่น: {activeUser.siteLabel} · ตรวจคำปฏิเสธ อุปกรณ์ ตัวเลข และยืนยันความเสี่ยงขั้นสุดท้ายก่อนรับรอง
+            {activeUser.siteLabel} · {t.pages.adminReview.subtitle}
           </p>
         </div>
 
@@ -266,16 +268,16 @@ export default function AdminReviewPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="ค้นหา SOC ID หรือข้อความ..."
+            placeholder={t.pages.adminReview.searchPlaceholder}
             className="w-52 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
           />
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {(
               [
-                { id: 'pending', label: 'รอตรวจ' },
-                { id: 'approved', label: 'อนุมัติแล้ว' },
-                { id: 'returned', label: 'ส่งกลับ' },
-                { id: 'all', label: 'ทั้งหมด' },
+                { id: 'pending', label: t.pages.adminReview.tabPending },
+                { id: 'approved', label: t.pages.adminReview.tabApproved },
+                { id: 'returned', label: t.pages.adminReview.tabReturned },
+                { id: 'all', label: t.pages.adminReview.tabAll },
               ] as const
             ).map((tab) => (
               <button

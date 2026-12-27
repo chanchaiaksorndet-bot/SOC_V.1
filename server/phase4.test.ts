@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   escapeHtml,
   mapEmailWebhookStatus,
+  parseReportHtmlLanguage,
   renderReportHtml,
   sendApprovedReportEmail,
 } from './integrations/email.ts';
@@ -157,4 +158,36 @@ test('mapEmailWebhookStatus separates accepted_by_provider from delivered_confir
   assert.equal(mapEmailWebhookStatus('email.complained'), 'complained');
   assert.equal(mapEmailWebhookStatus('email.sent'), 'accepted_by_provider');
   assert.equal(mapEmailWebhookStatus('unknown.event'), null);
+});
+
+test('renderReportHtml supports Thai, English, and Japanese with SVG flag language switcher', () => {
+  assert.equal(parseReportHtmlLanguage('th'), 'th');
+  assert.equal(parseReportHtmlLanguage('ja'), 'ja');
+  assert.equal(parseReportHtmlLanguage('en'), 'en');
+  assert.equal(parseReportHtmlLanguage('unknown'), 'en');
+
+  const baseReport = {
+    reportId: 'RPT-2612-D02',
+    cadence: 'Daily',
+    siteId: 'RIG-ALPHA',
+    periodLabel: '27 Dec 2026',
+    reportVersion: 1,
+    summaryNote: '',
+    approvalHash: 'SHA256-MULTI123',
+    approvedBy: 'Chanchai Aksorndet HSE Team Lead',
+    approvedAt: now,
+    recipientList: ['lead@offshore.example'],
+  };
+
+  const thHtml = renderReportHtml(baseReport, [sampleCard], [sampleAction], 'th');
+  assert.ok(thHtml.includes('<html lang="th">'));
+  assert.ok(thHtml.includes('รายการบัตรที่ผ่านการอนุมัติแล้ว'));
+  assert.ok(thHtml.includes('data-lang-btn="th"'));
+  assert.ok(thHtml.includes('data-lang-btn="en"'));
+  assert.ok(thHtml.includes('data-lang-btn="ja"'));
+
+  const jaHtml = renderReportHtml(baseReport, [sampleCard], [sampleAction], 'ja');
+  assert.ok(jaHtml.includes('<html lang="ja">'));
+  assert.ok(jaHtml.includes('承認済み安全観察カード'));
+  assert.ok(jaHtml.includes('__setSocReportLang'));
 });

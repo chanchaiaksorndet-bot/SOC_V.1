@@ -8,10 +8,12 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import { SEVERITY_LEVELS, SSHE_CATEGORIES, type LanguageCode, type SeverityLevel } from '../types/soc';
 import { computeCER, formatThaiDateTime } from '../lib/cer';
 
 export default function DashboardPage() {
+  const { t } = useUiLanguage();
   const { cards, actions, locations, events, activeUser, setRoute } = useSocStore();
   const [activeTab, setActiveTab] = useState<'sshe' | 'ai'>('sshe');
   const [shiftFilter, setShiftFilter] = useState<'ALL' | 'Day' | 'Night'>('ALL');
@@ -195,10 +197,8 @@ export default function DashboardPage() {
   if (activeUser.role === 'it_settings') {
     return (
       <div className="max-w-3xl bg-white border border-slate-200 rounded-lg p-6">
-        <h2 className="text-base font-semibold text-slate-900">สิทธิ์ผู้ดูแลบัญชีถูกแยกออกจากข้อมูลบัตร SSHE</h2>
-        <p className="mt-1.5 text-sm text-slate-600">
-          บัญชี IT Access Admin จัดการได้เฉพาะหน้าตั้งค่า กรุณาสลับบทบาทเป็น &ldquo;ผู้บริหารแท่น (OIM)&rdquo; หรือ &ldquo;ผู้ตรวจ SSHE&rdquo; เพื่อดูแดชบอร์ด
-        </p>
+        <h2 className="text-base font-semibold text-slate-900">{t.pages.dashboard.itBlockedTitle}</h2>
+        <p className="mt-1.5 text-sm text-slate-600">{t.pages.dashboard.itBlockedDesc}</p>
       </div>
     );
   }
@@ -210,15 +210,15 @@ export default function DashboardPage() {
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
             {activeTab === 'sshe'
-              ? 'SSHE Operations Dashboard'
-              : 'AI & System Performance Dashboard'}
+              ? t.pages.dashboard.ssheTitle
+              : t.pages.dashboard.aiTitle}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span>ขอบเขต: {activeUser.siteLabel}</span>
+            <span>{t.pages.dashboard.scopeLabel}: {activeUser.siteLabel}</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1 text-slate-600">
               <EyeOff className="w-3.5 h-3.5" />
-              ซ่อนชื่อผู้เขียนและภาพต้นฉบับโดยค่าเริ่มต้น (Blueprint หน้า 3)
+              {t.pages.dashboard.privacyNote}
             </span>
           </p>
         </div>
@@ -228,9 +228,9 @@ export default function DashboardPage() {
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {(
               [
-                { id: 'ALL', label: 'ทั้ง 2 กะ' },
-                { id: 'Day', label: 'กะเช้า' },
-                { id: 'Night', label: 'กะดึก' },
+                { id: 'ALL', label: t.pages.dashboard.shiftAll },
+                { id: 'Day', label: t.pages.dashboard.shiftDay },
+                { id: 'Night', label: t.pages.dashboard.shiftNight },
               ] as const
             ).map((s) => (
               <button
@@ -256,7 +256,7 @@ export default function DashboardPage() {
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              SSHE Dashboard
+              {t.pages.dashboard.tabSshe}
             </button>
             <button
               type="button"
@@ -266,7 +266,7 @@ export default function DashboardPage() {
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
-              AI & System KPI
+              {t.pages.dashboard.tabAi}
             </button>
           </div>
         </div>

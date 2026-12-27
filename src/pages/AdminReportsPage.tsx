@@ -15,6 +15,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import type { ReportCadence } from '../types/soc';
 import { apiUrl, fetchApiHealth, getApiHeaders } from '../lib/api';
 import { computeReportApprovalHash, formatThaiDateTime } from '../lib/cer';
@@ -42,6 +43,7 @@ interface WorkerHealthState {
 }
 
 export default function AdminReportsPage() {
+  const { uiLang, t } = useUiLanguage();
   const {
     cards,
     actions,
@@ -107,10 +109,13 @@ export default function AdminReportsPage() {
   const handleOpenServerPreview = async () => {
     if (!currentReport || storageMode !== 'postgres') return;
     try {
-      const res = await fetch(apiUrl(`/api/reports/${encodeURIComponent(currentReport.report_id)}/preview`), {
-        headers: actorHeaders,
-        credentials: 'include',
-      });
+      const res = await fetch(
+        apiUrl(`/api/reports/${encodeURIComponent(currentReport.report_id)}/preview?lang=${encodeURIComponent(uiLang)}`),
+        {
+          headers: actorHeaders,
+          credentials: 'include',
+        }
+      );
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setBanner({ type: 'error', text: err.error || 'ไม่สามารถเปิดตัวอย่าง HTML จากเซิร์ฟเวอร์ได้' });
@@ -281,10 +286,8 @@ export default function AdminReportsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">07. รายงาน HTML/PDF, อนุมัติส่งอีเมล และ Google Sheets</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Admin ตรวจตัวอย่างฉบับจริง รายชื่อผู้รับ และไฟล์แนบก่อนอนุมัติส่งแต่ละฉบับ · แก้เนื้อหา ไฟล์ หรือผู้รับ = ต้องอนุมัติซ้ำ
-          </p>
+          <h2 className="text-lg font-semibold text-slate-900">{t.pages.adminReports.title}</h2>
+          <p className="text-xs text-slate-500 mt-0.5">{t.pages.adminReports.subtitle}</p>
         </div>
 
         <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
@@ -296,7 +299,7 @@ export default function AdminReportsPage() {
             }`}
           >
             <Mail className="w-3.5 h-3.5" />
-            อนุมัติส่งรายงาน ({reports.length})
+            {t.pages.adminReports.tabReports} ({reports.length})
           </button>
           <button
             type="button"
@@ -306,7 +309,7 @@ export default function AdminReportsPage() {
             }`}
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            Google Sheets Sync {pendingSyncCount > 0 ? `(${pendingSyncCount} ค้าง)` : ''}
+            {t.pages.adminReports.tabSheets} {pendingSyncCount > 0 ? `(${pendingSyncCount})` : ''}
           </button>
           <button
             type="button"
@@ -316,7 +319,7 @@ export default function AdminReportsPage() {
             }`}
           >
             <Activity className="w-3.5 h-3.5" />
-            คิวงาน Worker & ระบบเชื่อมต่อ
+            {t.pages.adminReports.tabWorker}
           </button>
         </div>
       </div>

@@ -8,10 +8,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import { STATUS_META } from '../types/soc';
 import { computeCER, detectNegationTerms, formatThaiDateTime } from '../lib/cer';
 
 export default function UserReviewPage() {
+  const { t } = useUiLanguage();
   const {
     cards,
     activeUser,
@@ -118,17 +120,15 @@ export default function UserReviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">03. ตรวจสอบและยืนยันต้นฉบับโดยผู้เขียน</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            ขยายภาพต้นฉบับเทียบกับผลอ่านครั้งแรกจาก AI · ห้ามตีความช่องที่อ่านไม่ได้เป็น &ldquo;ไม่มีอันตราย&rdquo;
-          </p>
+          <h2 className="text-lg font-semibold text-slate-900">{t.pages.userReview.title}</h2>
+          <p className="text-xs text-slate-500 mt-0.5">{t.pages.userReview.subtitle}</p>
         </div>
         <button
           type="button"
           onClick={() => setRoute('/user/create')}
           className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
         >
-          สร้างบัตรใหม่
+          {t.pages.userReview.newCardBtn}
         </button>
       </div>
 
@@ -158,16 +158,14 @@ export default function UserReviewPage() {
       {actionableCards.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-lg p-10 text-center space-y-3">
           <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
-          <p className="text-sm font-semibold text-slate-900">ไม่มีบัตรที่รอยืนยันต้นฉบับหรือถูกส่งกลับในขณะนี้</p>
-          <p className="text-xs text-slate-500">
-            คุณสามารถสร้างบัตรใหม่พร้อมทดสอบอ่านข้อความจากภาพถ่าย/ลายมือด้วย Gemini OCR ได้ทันที
-          </p>
+          <p className="text-sm font-semibold text-slate-900">{t.pages.userReview.emptyTitle}</p>
+          <p className="text-xs text-slate-500">{t.pages.userReview.emptyDesc}</p>
           <button
             type="button"
             onClick={() => setRoute('/user/create')}
             className="mt-2 px-4 py-2 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10]"
           >
-            สร้างบัตร SOC ใหม่
+            {t.pages.userReview.newCardBtn}
           </button>
         </div>
       ) : (
@@ -175,7 +173,7 @@ export default function UserReviewPage() {
           {/* Left Queue */}
           <div className="lg:col-span-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-900">คิวรอยืนยัน / ส่งกลับ ({actionableCards.length})</span>
+              <span className="text-xs font-semibold text-slate-900">{t.pages.userReview.queueHeading} ({actionableCards.length})</span>
             </div>
             <div className="divide-y divide-slate-100">
               {actionableCards.map((card) => {

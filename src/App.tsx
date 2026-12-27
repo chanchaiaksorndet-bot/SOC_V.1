@@ -21,6 +21,7 @@ import {
 import { SocProvider, useSocStore } from './context/SocStore';
 import { DEMO_USERS } from './data/seedData';
 import { fetchApiHealth, getStoredPasscode, setStoredPasscode } from './lib/api';
+import { LanguageSwitcher, UiLanguageProvider, useUiLanguage } from './lib/i18n';
 import type { RoutePath } from './types/soc';
 import UserCreatePage from './pages/UserCreatePage';
 import UserReviewPage from './pages/UserReviewPage';
@@ -33,32 +34,22 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 interface NavItem {
   path: RoutePath;
-  label: string;
   group: 'field' | 'sshe' | 'exec';
   icon: React.ComponentType<{ className?: string }>;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { path: '/user/create', label: 'สร้างบัตร SOC', group: 'field', icon: FilePlus2 },
-  { path: '/user/review', label: 'ยืนยันต้นฉบับ', group: 'field', icon: CheckSquare },
-  { path: '/user/history', label: 'ประวัติและร่างรอส่ง', group: 'field', icon: History },
-  { path: '/admin/review', label: 'ตรวจรับรอง SSHE', group: 'sshe', icon: ClipboardCheck },
-  { path: '/admin/reports', label: 'รายงานและชีต', group: 'sshe', icon: FileSpreadsheet },
-  { path: '/admin/settings', label: 'ตั้งค่าและคลังศัพท์', group: 'sshe', icon: Settings },
-  { path: '/dashboard', label: 'แดชบอร์ด SSHE & AI', group: 'exec', icon: BarChart3 },
+  { path: '/user/create', group: 'field', icon: FilePlus2 },
+  { path: '/user/review', group: 'field', icon: CheckSquare },
+  { path: '/user/history', group: 'field', icon: History },
+  { path: '/admin/review', group: 'sshe', icon: ClipboardCheck },
+  { path: '/admin/reports', group: 'sshe', icon: FileSpreadsheet },
+  { path: '/admin/settings', group: 'sshe', icon: Settings },
+  { path: '/dashboard', group: 'exec', icon: BarChart3 },
 ];
 
-const ROUTE_TITLES: Record<RoutePath, string> = {
-  '/user/create': 'พนักงาน / สร้างบัตร SOC',
-  '/user/review': 'พนักงาน / ยืนยันต้นฉบับ',
-  '/user/history': 'พนักงาน / ประวัติและร่างรอส่ง',
-  '/admin/review': 'SSHE / ตรวจรับรองบัตร',
-  '/admin/reports': 'SSHE / รายงานและ Google Sheets',
-  '/admin/settings': 'ผู้ดูแล / ตั้งค่าและคลังศัพท์',
-  '/dashboard': 'ภาพรวม / แดชบอร์ด SSHE และ AI KPI',
-};
-
 function WorkspaceShell() {
+  const { t } = useUiLanguage();
   const {
     route,
     setRoute,
@@ -96,7 +87,7 @@ function WorkspaceShell() {
     const res = await loginWithPassword(loginEmail, loginPassword);
     setLoginBusy(false);
     if (!res.ok) {
-      setLoginError(res.error || 'เข้าสู่ระบบไม่สำเร็จ');
+      setLoginError(res.error || t.loginModal.failedDefault);
       return;
     }
     setLoginPassword('');
@@ -141,7 +132,7 @@ function WorkspaceShell() {
           type="button"
           onClick={() => setMobileMenuOpen(false)}
           className="lg:hidden p-1 text-slate-400 hover:text-white"
-          aria-label="ปิดเมนู"
+          aria-label={t.common.closeMenu}
         >
           <X className="w-5 h-5" />
         </button>
@@ -151,9 +142,9 @@ function WorkspaceShell() {
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         {(
           [
-            { key: 'exec', heading: 'ภาพรวมและตัวชี้วัด' },
-            { key: 'field', heading: 'หน้าพนักงาน (ทั้ง 2 กะ)' },
-            { key: 'sshe', heading: 'SSHE และผู้ดูแลระบบ' },
+            { key: 'exec', heading: t.navGroups.exec },
+            { key: 'field', heading: t.navGroups.field },
+            { key: 'sshe', heading: t.navGroups.sshe },
           ] as const
         ).map((section) => (
           <div key={section.key} className="space-y-1">
@@ -178,7 +169,7 @@ function WorkspaceShell() {
                 >
                   <span className="flex items-center gap-2.5 truncate">
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#F59E0B]' : 'text-slate-400'}`} />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{t.navItems[item.path]}</span>
                   </span>
                   {count !== null && (
                     <span className="font-mono text-[11px] tabular-nums text-amber-300 shrink-0">
@@ -197,7 +188,7 @@ function WorkspaceShell() {
         <div className="flex items-center justify-between text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-slate-400">
             <Database className="w-3.5 h-3.5" />
-            ฐานข้อมูล / ไฟล์
+            {t.common.databaseFiles}
           </span>
           <span
             className={`font-mono font-medium ${
@@ -217,10 +208,10 @@ function WorkspaceShell() {
                 type="button"
                 onClick={() => void logoutSession()}
                 className="inline-flex items-center gap-1 text-emerald-100 hover:text-white shrink-0"
-                title="ออกจากระบบ"
+                title={t.common.signOut}
               >
                 <LogOut className="w-3 h-3" />
-                ออก
+                {t.common.signOut}
               </button>
             </div>
           ) : (
@@ -230,14 +221,14 @@ function WorkspaceShell() {
               className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#D95D18]/20 border border-[#D95D18]/50 text-amber-200 hover:bg-[#D95D18]/30 text-xs font-medium"
             >
               <LogIn className="w-3.5 h-3.5" />
-              เข้าสู่ระบบ (JWT Auth)
+              {t.common.signInJwt}
             </button>
           )
         )}
         {!isAuthenticatedSession && (
           <div>
             <label htmlFor="role-switcher" className="block text-[11px] text-slate-400 mb-1">
-              สลับบทบาททดสอบ (RBAC / T04)
+              {t.common.roleSwitcherLabel}
             </label>
             <select
               id="role-switcher"
@@ -266,7 +257,7 @@ function WorkspaceShell() {
           <span className="flex items-center gap-2 truncate">
             {isOfflineSimulated ? <WifiOff className="w-3.5 h-3.5 shrink-0" /> : <Wifi className="w-3.5 h-3.5 shrink-0" />}
             <span className="truncate">
-              {isOfflineSimulated ? 'สัญญาณขาด (Offline T03)' : 'เครือข่ายปกติ (Online)'}
+              {isOfflineSimulated ? t.common.offlineSimLabel : t.common.onlineLabel}
             </span>
           </span>
         </button>
@@ -275,7 +266,7 @@ function WorkspaceShell() {
           <div>
             <label htmlFor="ai-passcode" className="flex items-center gap-1 text-[11px] text-amber-300 mb-1">
               <KeyRound className="w-3 h-3" />
-              รหัสผ่านสิทธิ์ AI (Passcode)
+              {t.common.passcodeLabel}
             </label>
             <input
               id="ai-passcode"
@@ -285,7 +276,7 @@ function WorkspaceShell() {
                 setApiPasscode(e.target.value);
                 setStoredPasscode(e.target.value);
               }}
-              placeholder="กรอกรหัสผ่านทีมทดสอบ"
+              placeholder={t.common.passcodePlaceholder}
               className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
             />
           </div>
@@ -316,34 +307,40 @@ function WorkspaceShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean SaaS Top Bar: Breadcrumb on left + 1 Primary CTA on right */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+        {/* Clean SaaS Top Bar: Breadcrumb on left + Flag Language Switcher & Primary CTA on right */}
+        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50"
-              aria-label="เปิดเมนู"
+              aria-label={t.common.openMenu}
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="text-sm font-medium text-slate-800 truncate">
               <span className="text-slate-400 font-normal">SMART SOC / </span>
-              <span>{ROUTE_TITLES[route]}</span>
+              <span>{t.routeTitles[route]}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 truncate max-w-[320px]">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <span className="hidden xl:inline text-xs text-slate-500 truncate max-w-[260px]">
               {activeUser.name}
             </span>
+            <div className="hidden sm:block">
+              <LanguageSwitcher />
+            </div>
+            <div className="sm:hidden">
+              <LanguageSwitcher compact />
+            </div>
             <button
               type="button"
               onClick={() => setRoute('/user/create')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10] transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              สร้างบัตร SOC
+              <span className="hidden sm:inline">{t.common.createSocCta}</span>
             </button>
           </div>
         </header>
@@ -353,18 +350,18 @@ function WorkspaceShell() {
           {isDeviceOffline && (
             <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex items-center gap-2">
               <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>อุปกรณ์ออฟไลน์อยู่ — สามารถสร้างบัตรและบันทึกร่างลง IndexedDB ได้ ระบบจะซิงก์ขึ้นเซิร์ฟเวอร์อัตโนมัติเมื่อสัญญาณกลับมา</span>
+              <span>{t.common.offlineBanner}</span>
             </div>
           )}
           {autoSyncNotice && (
             <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-950 flex items-center justify-between gap-3">
-              <span>{isSyncingDrafts ? 'กำลังซิงก์ร่างออฟไลน์...' : autoSyncNotice}</span>
+              <span>{isSyncingDrafts ? t.common.syncingDrafts : autoSyncNotice}</span>
               <button
                 type="button"
                 onClick={clearAutoSyncNotice}
                 className="text-emerald-800 hover:underline shrink-0"
               >
-                ปิด
+                {t.common.close}
               </button>
             </div>
           )}
@@ -383,22 +380,20 @@ function WorkspaceShell() {
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">เข้าสู่ระบบบัญชีองค์กร (JWT Auth)</h2>
+              <h2 className="text-base font-semibold text-slate-900">{t.loginModal.title}</h2>
               <button
                 type="button"
                 onClick={() => setShowLoginModal(false)}
                 className="p-1 text-slate-400 hover:text-slate-700"
-                aria-label="ปิดหน้าต่าง"
+                aria-label={t.common.close}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              ระบบตรวจสอบรหัสผ่านด้วย <span className="font-mono">scrypt</span> และออก Session แบบ HttpOnly JWT Cookie เพื่อบังคับสิทธิ์ RBAC และขอบเขตแท่นที่ฝั่งเซิร์ฟเวอร์
-            </p>
+            <p className="text-xs text-slate-600 leading-relaxed">{t.loginModal.description}</p>
             <form onSubmit={handleLoginSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">อีเมลบัญชี</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{t.loginModal.emailLabel}</label>
                 <input
                   type="email"
                   required
@@ -408,13 +403,13 @@ function WorkspaceShell() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">{t.loginModal.passwordLabel}</label>
                 <input
                   type="password"
                   required
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="กรอกรหัสผ่าน"
+                  placeholder={t.loginModal.passwordPlaceholder}
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
                 />
               </div>
@@ -429,14 +424,14 @@ function WorkspaceShell() {
                   onClick={() => setShowLoginModal(false)}
                   className="px-3.5 py-2 rounded-md border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  ยกเลิก
+                  {t.loginModal.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={loginBusy}
                   className="px-4 py-2 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
                 >
-                  {loginBusy ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}
+                  {loginBusy ? t.loginModal.submitting : t.loginModal.submit}
                 </button>
               </div>
             </form>
@@ -450,9 +445,11 @@ function WorkspaceShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <SocProvider>
-        <WorkspaceShell />
-      </SocProvider>
+      <UiLanguageProvider>
+        <SocProvider>
+          <WorkspaceShell />
+        </SocProvider>
+      </UiLanguageProvider>
     </ErrorBoundary>
   );
 }

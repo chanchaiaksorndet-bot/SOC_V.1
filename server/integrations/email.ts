@@ -23,8 +23,116 @@ export function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export type ReportHtmlLanguage = 'th' | 'en' | 'ja';
+
+export function parseReportHtmlLanguage(input: unknown): ReportHtmlLanguage {
+  const value = String(input || '').trim().toLowerCase();
+  if (value === 'th' || value === 'ja' || value === 'en') return value;
+  return 'en';
+}
+
+const REPORT_HTML_I18N: Record<
+  ReportHtmlLanguage,
+  {
+    eyebrow: string;
+    reportTitleSuffix: string;
+    siteLabel: string;
+    periodLabel: string;
+    defaultSummary: string;
+    approvedHeading: string;
+    colSocId: string;
+    colDateArea: string;
+    colCategoryRisk: string;
+    colObservation: string;
+    actionsHeading: string;
+    colActionSoc: string;
+    colDescription: string;
+    colOwner: string;
+    colDueStatus: string;
+    approvalGate: string;
+    pendingApproval: string;
+    fingerprint: string;
+    recipients: string;
+    printBtn: string;
+  }
+> = {
+  th: {
+    eyebrow: 'OFFSHORE SSHE — รายงานบัตรสังเกตการณ์ความปลอดภัย (SMART SOC CARD)',
+    reportTitleSuffix: 'รายงานการสังเกตการณ์ความปลอดภัย',
+    siteLabel: 'พื้นที่/แท่น',
+    periodLabel: 'รอบรายงาน',
+    defaultSummary: 'สรุปรายการบัตรสังเกตการณ์ความปลอดภัยที่ผ่านการตรวจรับรองจากทีม SSHE แล้ว',
+    approvedHeading: 'รายการบัตรที่ผ่านการอนุมัติแล้ว',
+    colSocId: 'รหัสบัตร SOC',
+    colDateArea: 'วันที่ / พื้นที่',
+    colCategoryRisk: 'หมวดหมู่ / ความเสี่ยง',
+    colObservation: 'ข้อความสังเกตการณ์ที่อนุมัติแล้ว (EN)',
+    actionsHeading: 'รายการติดตามผลแก้ไขที่เปิดอยู่',
+    colActionSoc: 'รหัสงาน / SOC',
+    colDescription: 'รายละเอียดการแก้ไข',
+    colOwner: 'ผู้รับผิดชอบ',
+    colDueStatus: 'กำหนดเสร็จ / สถานะ',
+    approvalGate: 'ผู้ตรวจอนุมัติรายงาน',
+    pendingApproval: 'รออนุมัติ',
+    fingerprint: 'ลายนิ้วมือ SHA-256',
+    recipients: 'จำนวนผู้รับ',
+    printBtn: 'พิมพ์ / บันทึก PDF',
+  },
+  en: {
+    eyebrow: 'OFFSHORE SSHE — SMART SOC CARD REPORT',
+    reportTitleSuffix: 'Safety Observation Report',
+    siteLabel: 'Site',
+    periodLabel: 'Period',
+    defaultSummary: 'Approved SSHE Safety Observation summary.',
+    approvedHeading: 'Approved Observations',
+    colSocId: 'SOC ID',
+    colDateArea: 'Date / Area',
+    colCategoryRisk: 'Category / Risk',
+    colObservation: 'Approved English Observation',
+    actionsHeading: 'Open Follow-up Actions',
+    colActionSoc: 'Action / SOC',
+    colDescription: 'Description',
+    colOwner: 'Owner',
+    colDueStatus: 'Due / Status',
+    approvalGate: 'Approval Gate',
+    pendingApproval: 'Pending Approval',
+    fingerprint: 'Fingerprint',
+    recipients: 'Recipients',
+    printBtn: 'Print / Save PDF',
+  },
+  ja: {
+    eyebrow: 'OFFSHORE SSHE — スマートSOC安全観察レポート',
+    reportTitleSuffix: '安全観察レポート',
+    siteLabel: '対象サイト',
+    periodLabel: '対象期間',
+    defaultSummary: 'SSHE承認済みの安全観察カード集計レポートです。',
+    approvedHeading: '承認済み安全観察カード',
+    colSocId: 'SOC ID',
+    colDateArea: '日付 / エリア',
+    colCategoryRisk: '区分 / リスク',
+    colObservation: '承認済み観察内容 (EN)',
+    actionsHeading: '対応中のフォローアップ処置',
+    colActionSoc: '処置ID / SOC',
+    colDescription: '対応内容',
+    colOwner: '担当者',
+    colDueStatus: '期限 / ステータス',
+    approvalGate: '承認ゲート',
+    pendingApproval: '承認待ち',
+    fingerprint: '承認ハッシュ',
+    recipients: '配信先数',
+    printBtn: '印刷 / PDF保存',
+  },
+};
+
+const FLAG_SVG: Record<ReportHtmlLanguage, string> = {
+  th: '<svg viewBox="0 0 24 16" width="18" height="12" style="border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,.18);vertical-align:middle;" aria-hidden="true"><rect width="24" height="16" fill="#A51931"/><rect y="2.67" width="24" height="10.66" fill="#F4F5F8"/><rect y="5.33" width="24" height="5.34" fill="#2D2A4A"/></svg>',
+  en: '<svg viewBox="0 0 24 16" width="18" height="12" style="border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,.18);vertical-align:middle;" aria-hidden="true"><rect width="24" height="16" fill="#012169"/><path d="M0 0L24 16M24 0L0 16" stroke="#FFF" stroke-width="3.2"/><path d="M0 0L24 16M24 0L0 16" stroke="#C8102E" stroke-width="1.5"/><path d="M12 0V16M0 8H24" stroke="#FFF" stroke-width="5"/><path d="M12 0V16M0 8H24" stroke="#C8102E" stroke-width="3"/></svg>',
+  ja: '<svg viewBox="0 0 24 16" width="18" height="12" style="border-radius:2px;box-shadow:0 0 0 1px rgba(15,23,42,.18);vertical-align:middle;" aria-hidden="true"><rect width="24" height="16" fill="#FFF"/><circle cx="12" cy="8" r="4.6" fill="#BC002D"/></svg>',
+};
+
 /**
- * Renders a formal, email-safe and print-ready Offshore SSHE Report HTML document.
+ * Renders a formal, email-safe and print-ready Offshore SSHE Report HTML document
+ * supporting Thai (th), English (en), and Japanese (ja) with flag language switcher.
  */
 export function renderReportHtml(
   report: Pick<
@@ -32,8 +140,10 @@ export function renderReportHtml(
     'reportId' | 'cadence' | 'siteId' | 'periodLabel' | 'reportVersion' | 'summaryNote' | 'approvalHash' | 'approvedBy' | 'approvedAt' | 'recipientList'
   >,
   cards: Array<Pick<DbSocCard, 'socId' | 'reportDate' | 'shift' | 'locationId' | 'category' | 'severity' | 'approvedEn' | 'translationDraft' | 'immediateActionEn'>>,
-  actions: Array<Pick<DbActionItem, 'actionId' | 'socId' | 'description' | 'owner' | 'dueDate' | 'status'>>
+  actions: Array<Pick<DbActionItem, 'actionId' | 'socId' | 'description' | 'owner' | 'dueDate' | 'status'>>,
+  lang: ReportHtmlLanguage = 'en'
 ): string {
+  const L = REPORT_HTML_I18N[lang] || REPORT_HTML_I18N.en;
   const cardRows = cards
     .map(
       (c) => `
@@ -50,14 +160,14 @@ export function renderReportHtml(
   const actionSection =
     openActions.length > 0
       ? `
-      <h2 style="margin:24px 0 8px;font-size:14px;color:#0F2942;">Open Follow-up Actions (${openActions.length})</h2>
+      <h2 style="margin:24px 0 8px;font-size:14px;color:#0F2942;"><span data-i18n="actionsHeading">${escapeHtml(L.actionsHeading)}</span> (${openActions.length})</h2>
       <table style="width:100%;border-collapse:collapse;font-size:12px;">
         <thead>
           <tr style="background:#F8FAFC;text-align:left;color:#475569;">
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Action / SOC</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Description</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Owner</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Due / Status</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colActionSoc">${escapeHtml(L.colActionSoc)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colDescription">${escapeHtml(L.colDescription)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colOwner">${escapeHtml(L.colOwner)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colDueStatus">${escapeHtml(L.colDueStatus)}</th>
           </tr>
         </thead>
         <tbody>
@@ -76,31 +186,49 @@ export function renderReportHtml(
       </table>`
       : '';
 
+  const i18nJson = JSON.stringify(REPORT_HTML_I18N).replace(/</g, '\\u003c');
+  const hasCustomSummary = Boolean(report.summaryNote && report.summaryNote.trim());
+  const flagBtn = (code: ReportHtmlLanguage, label: string) => {
+    const active = code === lang;
+    return `<button type="button" data-lang-btn="${code}" onclick="window.__setSocReportLang('${code}')" style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:6px;border:1px solid ${active ? '#0F2942' : '#CBD5E1'};background:${active ? '#0F2942' : '#FFFFFF'};color:${active ? '#FFFFFF' : '#334155'};font-size:12px;font-weight:600;cursor:pointer;">${FLAG_SVG[code]}<span>${label}</span></button>`;
+  };
+
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="utf-8" />
   <title>SMART SOC ${escapeHtml(report.cadence)} Report — ${escapeHtml(report.reportId)}</title>
+  <style>
+    @media print { .no-print { display: none !important; } body { padding: 0 !important; background: #FFFFFF !important; } }
+  </style>
 </head>
-<body style="margin:0;padding:24px;background:#F6F8FA;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0F172A;">
+<body style="margin:0;padding:24px;background:#F6F8FA;font-family:-apple-system,BlinkMacSystemFont,'IBM Plex Sans Thai','Noto Sans JP','Segoe UI',Roboto,sans-serif;color:#0F172A;">
+  <div class="no-print" style="max-width:840px;margin:0 auto 14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+    <div style="display:inline-flex;align-items:center;gap:6px;" role="group" aria-label="Language switcher">
+      ${flagBtn('th', 'ไทย')}
+      ${flagBtn('en', 'English')}
+      ${flagBtn('ja', '日本語')}
+    </div>
+    <button type="button" onclick="window.print()" data-i18n="printBtn" style="padding:6px 12px;border-radius:6px;border:1px solid #CBD5E1;background:#FFFFFF;color:#0F2942;font-size:12px;font-weight:600;cursor:pointer;">${escapeHtml(L.printBtn)}</button>
+  </div>
   <div style="max-width:840px;margin:0 auto;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:8px;overflow:hidden;">
     <div style="background:#0F2942;color:#FFFFFF;padding:18px 24px;">
-      <div style="font-size:12px;letter-spacing:0.06em;color:#F59E0B;font-weight:700;">OFFSHORE SSHE — SMART SOC CARD REPORT</div>
-      <h1 style="margin:6px 0 4px;font-size:20px;">${escapeHtml(report.cadence)} Safety Observation Report (${escapeHtml(report.reportId)} · v${report.reportVersion})</h1>
-      <div style="font-size:12px;color:#CBD5E1;">Site: ${escapeHtml(report.siteId)} · Period: ${escapeHtml(report.periodLabel)}</div>
+      <div data-i18n="eyebrow" style="font-size:12px;letter-spacing:0.06em;color:#F59E0B;font-weight:700;">${escapeHtml(L.eyebrow)}</div>
+      <h1 style="margin:6px 0 4px;font-size:20px;">${escapeHtml(report.cadence)} <span data-i18n="reportTitleSuffix">${escapeHtml(L.reportTitleSuffix)}</span> (${escapeHtml(report.reportId)} · v${report.reportVersion})</h1>
+      <div style="font-size:12px;color:#CBD5E1;"><span data-i18n="siteLabel">${escapeHtml(L.siteLabel)}</span>: ${escapeHtml(report.siteId)} · <span data-i18n="periodLabel">${escapeHtml(L.periodLabel)}</span>: ${escapeHtml(report.periodLabel)}</div>
     </div>
 
     <div style="padding:20px 24px;">
-      <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#334155;">${escapeHtml(report.summaryNote || 'Approved SSHE Safety Observation summary.')}</p>
+      <p${hasCustomSummary ? '' : ' data-i18n="defaultSummary"'} style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#334155;">${escapeHtml(hasCustomSummary ? report.summaryNote : L.defaultSummary)}</p>
 
-      <h2 style="margin:0 0 8px;font-size:14px;color:#0F2942;">Approved Observations (${cards.length})</h2>
+      <h2 style="margin:0 0 8px;font-size:14px;color:#0F2942;"><span data-i18n="approvedHeading">${escapeHtml(L.approvedHeading)}</span> (${cards.length})</h2>
       <table style="width:100%;border-collapse:collapse;font-size:12px;">
         <thead>
           <tr style="background:#F8FAFC;text-align:left;color:#475569;">
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">SOC ID</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Date / Area</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Category / Risk</th>
-            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;">Approved English Observation</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colSocId">${escapeHtml(L.colSocId)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colDateArea">${escapeHtml(L.colDateArea)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colCategoryRisk">${escapeHtml(L.colCategoryRisk)}</th>
+            <th style="padding:8px 10px;border-bottom:1px solid #CBD5E1;" data-i18n="colObservation">${escapeHtml(L.colObservation)}</th>
           </tr>
         </thead>
         <tbody>
@@ -111,11 +239,32 @@ export function renderReportHtml(
       ${actionSection}
 
       <div style="margin-top:24px;padding-top:14px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;">
-        <div><strong>Approval Gate:</strong> ${escapeHtml(report.approvedBy || 'Pending Approval')} ${report.approvedAt ? `(${report.approvedAt.toISOString()})` : ''}</div>
-        <div style="font-family:monospace;margin-top:4px;">Fingerprint: ${escapeHtml(report.approvalHash || 'UNAPPROVED')} · Recipients: ${report.recipientList.length}</div>
+        <div><strong><span data-i18n="approvalGate">${escapeHtml(L.approvalGate)}</span>:</strong> ${report.approvedBy ? escapeHtml(report.approvedBy) : `<span data-i18n="pendingApproval">${escapeHtml(L.pendingApproval)}</span>`} ${report.approvedAt ? `(${report.approvedAt.toISOString()})` : ''}</div>
+        <div style="font-family:monospace;margin-top:4px;"><span data-i18n="fingerprint">${escapeHtml(L.fingerprint)}</span>: ${escapeHtml(report.approvalHash || 'UNAPPROVED')} · <span data-i18n="recipients">${escapeHtml(L.recipients)}</span>: ${report.recipientList.length}</div>
       </div>
     </div>
   </div>
+  <script class="no-print">
+    (function(){
+      var dict = ${i18nJson};
+      window.__setSocReportLang = function(code) {
+        var pack = dict[code] || dict.en;
+        document.documentElement.lang = code;
+        var nodes = document.querySelectorAll('[data-i18n]');
+        for (var i = 0; i < nodes.length; i++) {
+          var key = nodes[i].getAttribute('data-i18n');
+          if (key && pack[key]) nodes[i].textContent = pack[key];
+        }
+        var btns = document.querySelectorAll('[data-lang-btn]');
+        for (var j = 0; j < btns.length; j++) {
+          var isAct = btns[j].getAttribute('data-lang-btn') === code;
+          btns[j].style.background = isAct ? '#0F2942' : '#FFFFFF';
+          btns[j].style.color = isAct ? '#FFFFFF' : '#334155';
+          btns[j].style.borderColor = isAct ? '#0F2942' : '#CBD5E1';
+        }
+      };
+    })();
+  </script>
 </body>
 </html>`;
 }

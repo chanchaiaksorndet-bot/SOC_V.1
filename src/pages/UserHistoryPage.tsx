@@ -9,10 +9,12 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { useUiLanguage } from '../lib/i18n';
 import { STATUS_META } from '../types/soc';
 import { formatThaiDateTime } from '../lib/cer';
 
 export default function UserHistoryPage() {
+  const { t } = useUiLanguage();
   const {
     cards,
     drafts,
@@ -128,9 +130,9 @@ export default function UserHistoryPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">ประวัติบัตรและร่างที่รอส่ง</h2>
+          <h2 className="text-lg font-semibold text-slate-900">{t.pages.userHistory.title}</h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            ขอบเขตข้อมูล: {activeUser.role === 'crew' ? 'เฉพาะบัตรของตนเอง' : `แท่น ${activeUser.siteLabel}`} · บัตรอนุมัติแล้วแก้ไขได้ผ่านการขอเปิดรุ่นใหม่เท่านั้น
+            {activeUser.role === 'crew' ? t.pages.userHistory.subtitleOwn : `${t.pages.userHistory.subtitleSite} ${activeUser.siteLabel}`} · {t.pages.userHistory.subtitleSuffix}
           </p>
         </div>
       </div>
@@ -155,12 +157,10 @@ export default function UserHistoryPage() {
           <div className="flex items-center gap-2">
             <WifiOff className="w-4 h-4 text-amber-700" />
             <h3 className="text-sm font-semibold text-slate-900">
-              ร่างออฟไลน์ในอุปกรณ์ ({drafts.length} รายการ)
+              {t.pages.userHistory.offlineQueueHeading} ({drafts.length})
             </h3>
           </div>
-          <span className="text-xs text-slate-500">
-            สถานะทั้งหมดในกล่องนี้คือ &ldquo;ยังไม่ถึงระบบ&rdquo; — เปิดส่งได้หลังปิดและเปิดเว็บใหม่
-          </span>
+          <span className="text-xs text-slate-500">{t.pages.userHistory.offlineQueueNote}</span>
         </div>
 
         {drafts.length === 0 ? (
@@ -194,7 +194,7 @@ export default function UserHistoryPage() {
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] disabled:opacity-40 whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    {retryingId === d.client_id ? 'กำลังส่ง...' : 'ส่งเข้าระบบ'}
+                    {retryingId === d.client_id ? t.pages.userHistory.sending : t.pages.userHistory.sendToServer}
                   </button>
                   <button
                     type="button"

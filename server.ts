@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { checkDbHealth } from './server/db/client.ts';
+import { ensureDatabaseReady } from './server/db/migrate.ts';
 import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
 import { createMetaRouter } from './server/routes/meta.ts';
 import { createReportsRouter } from './server/routes/reports.ts';
@@ -137,6 +138,12 @@ function estimateCostThb(inputChars: number, outputChars: number, hasImage: bool
 }
 
 async function createServer() {
+  try {
+    await ensureDatabaseReady();
+  } catch (err) {
+    console.error('Database initialization warning (continuing in degraded mode):', err);
+  }
+
   const app = express();
   const isProd = process.env.NODE_ENV === 'production';
   app.disable('x-powered-by');

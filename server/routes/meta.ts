@@ -1,10 +1,19 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { glossaryTerms, locations, recipients, systemEvents } from '../db/schema.ts';
-import { mapEventToDto } from '../lib/mappers.ts';
+import {
+  actionItems,
+  glossaryTerms,
+  locations,
+  recipients,
+  reportPackages,
+  socCards,
+  socRevisions,
+  systemEvents,
+} from '../db/schema.ts';
+import { mapActionToDto, mapCardToDto, mapEventToDto, mapReportToDto } from '../lib/mappers.ts';
 import { canManageSettings, resolveActor } from '../middleware/actor.ts';
 
 const glossarySchema = z.object({
@@ -35,6 +44,99 @@ const recipientSchema = z.object({
 export function createMetaRouter(): Router {
   const router = Router();
   router.use(requireDatabase);
+
+  // GET /api/bootstrap — Hydrate frontend state from PostgreSQL within actor RBAC scope
+  router.get('/bootstrap', async (req, res) => {
+    const actor = resolveActor(req);
+    const db = getDb();
+
+    const [locRows, glRows, recRows] = await Promise.all([
+      db.select().from(locations),
+      db.select().from(glossaryTerms).orderBy(desc(glossaryTerms.createdAt)),
+      actor.role === 'crew' ? Promise.resolve([]) : db.select().from(recipients),
+    ]);
+
+    let cardDtos: ReturnType<typeof mapCardToDto>[] = [];
+    let actionDtos: ReturnType<typeof mapActionToDto>[] = [];
+    let reportDtos: ReturnType<typeof mapReportToDto>[] = [];
+    let eventDtos: ReturnType<typeof mapEventToDto>[] = [];
+
+    if (actor.role !== 'it_settings') {
+      const cardConditions = [];
+      if (actor.siteId !== 'ALL') cardConditions.push(eq(socCards.siteId, actor.siteId));
+      if (actor.role === 'crew') cardConditions.push(eq(socCards.authorId, actor.id));
+
+      const cardRows = await db
+        .select()
+        .from(socCards)
+        .where(cardConditions.length > 0 ? and(...cardConditions) : undefined)
+        .orderBy(desc(socCards.observedAt));
+
+      const socIds = cardRows.map((c) => c.socId);
+      const [revRows, actRows, rptRows, evRows] = await Promise.all([
+        socIds.length > 0
+          ? db.select().from(socRevisions).where(inArray(socRevisions.socId, socIds)).orderBy(asc(socRevisions.id))
+          : Promise.resolve([]),
+        socIds.length > 0
+          ? db.select().from(actionItems).where(inArray(actionItems.socId, socIds)).orderBy(desc(actionItems.createdAt))
+          : Promise.resolve([]),
+        actor.role === 'crew'
+          ? Promise.resolve([])
+          : db
+              .select()
+              .from(reportPackages)
+              .where(actor.siteId !== 'ALL' ? eq(reportPackages.siteId, actor.siteId) : undefined)
+              .orderBy(desc(reportPackages.createdAt)),
+        db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(200),
+      ]);
+
+      const revMap = new Map<string, typeof revRows>();
+      for (const rev of revRows) {
+        const list = revMap.get(rev.socId) || [];
+        list.push(rev);
+        revMap.set(rev.socId, list);
+      }
+
+      cardDtos = cardRows.map((c) => mapCardToDto(c, revMap.get(c.socId) || [], actor));
+      actionDtos = actRows.map(mapActionToDto);
+      reportDtos = rptRows.map(mapReportToDto);
+      eventDtos = evRows.map(mapEventToDto);
+    }
+
+    return res.json({
+      storage_mode: 'postgres',
+      cards: cardDtos,
+      actions: actionDtos,
+      reports: reportDtos,
+      locations: locRows.map((l) => ({
+        id: l.id,
+        siteId: l.siteId,
+        zoneGroup: l.zoneGroup,
+        subAreaTh: l.subAreaTh,
+        subAreaEn: l.subAreaEn,
+        subAreaMs: l.subAreaMs,
+        code: l.code,
+      })),
+      glossary: glRows.map((g) => ({
+        id: g.id,
+        term: g.term,
+        th: g.th,
+        en: g.en,
+        ms: g.ms,
+        context: g.context,
+        approvedBy: g.approvedBy,
+      })),
+      recipients: recRows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        role: r.role,
+        email: r.email,
+        site_id: r.siteId,
+        cadences: r.cadences,
+      })),
+      events: eventDtos,
+    });
+  });
 
   // Glossary
   router.get('/glossary', async (_req, res) => {

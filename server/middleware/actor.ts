@@ -24,7 +24,14 @@ export function resolveActor(req: Request): ActorContext {
   const rawRole = String(req.headers['x-actor-role'] || 'crew').trim() as UserRole;
   const role: UserRole = VALID_ROLES.has(rawRole) ? rawRole : 'crew';
   const id = String(req.headers['x-actor-id'] || 'usr-anonymous').trim().slice(0, 80);
-  const name = String(req.headers['x-actor-name'] || id).trim().slice(0, 120);
+  const rawName = String(req.headers['x-actor-name'] || id).trim();
+  let decodedName = rawName;
+  try {
+    decodedName = decodeURIComponent(rawName);
+  } catch {
+    decodedName = rawName;
+  }
+  const name = decodedName.slice(0, 120);
   const siteId = String(req.headers['x-actor-site'] || 'RIG-ALPHA').trim().toUpperCase().slice(0, 40);
 
   return { id, name, role, siteId };

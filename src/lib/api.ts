@@ -34,13 +34,26 @@ export function setStoredPasscode(code: string): void {
   }
 }
 
-export function getApiHeaders(): Record<string, string> {
+export interface ActorHeaderInfo {
+  id: string;
+  name: string;
+  role: string;
+  siteId: string;
+}
+
+export function getApiHeaders(actor?: ActorHeaderInfo): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
   const passcode = getStoredPasscode();
   if (passcode) {
     headers['X-API-Passcode'] = passcode;
+  }
+  if (actor) {
+    headers['X-Actor-Id'] = actor.id;
+    headers['X-Actor-Name'] = encodeURIComponent(actor.name);
+    headers['X-Actor-Role'] = actor.role;
+    headers['X-Actor-Site'] = actor.siteId;
   }
   return headers;
 }
@@ -50,6 +63,11 @@ export interface ApiHealthInfo {
   model?: string;
   ai_configured?: boolean;
   passcode_required?: boolean;
+  database?: {
+    configured: boolean;
+    connected: boolean;
+    latency_ms?: number;
+  };
 }
 
 export async function fetchApiHealth(): Promise<ApiHealthInfo | null> {

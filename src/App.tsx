@@ -3,6 +3,7 @@ import {
   BarChart3,
   CheckSquare,
   ClipboardCheck,
+  Database,
   FilePlus2,
   FileSpreadsheet,
   History,
@@ -63,6 +64,7 @@ function WorkspaceShell() {
     setActiveUserById,
     isOfflineSimulated,
     setIsOfflineSimulated,
+    storageMode,
     cards,
     drafts,
     canAccessCard,
@@ -163,6 +165,19 @@ function WorkspaceShell() {
 
       {/* Active Role / Offshore Rig Context Footer */}
       <div className="p-4 border-t border-white/10 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="inline-flex items-center gap-1.5 text-slate-400">
+            <Database className="w-3.5 h-3.5" />
+            ฐานข้อมูล
+          </span>
+          <span
+            className={`font-mono font-medium ${
+              storageMode === 'postgres' ? 'text-emerald-300' : 'text-slate-400'
+            }`}
+          >
+            {storageMode === 'postgres' ? 'PostgreSQL' : 'Demo Memory'}
+          </span>
+        </div>
         <div>
           <label htmlFor="role-switcher" className="block text-[11px] text-slate-400 mb-1">
             สลับบทบาททดสอบ (RBAC / T04)

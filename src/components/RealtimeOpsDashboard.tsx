@@ -2,18 +2,29 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
+  Calendar,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   Clock,
+  Copy,
+  Download,
   ExternalLink,
   FileCheck2,
+  Filter,
+  MousePointerClick,
   Pause,
   Play,
   Radio,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   Wrench,
+  X,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
 import { apiUrl, getApiHeaders } from '../lib/api';
@@ -22,6 +33,22 @@ import { useUiLanguage, type UiLanguage } from '../lib/i18n';
 interface LabelCount {
   label: string;
   count: number;
+}
+
+interface SocLiveCardRow {
+  soc_id: string;
+  report_date: string;
+  shift: string;
+  site_id: string;
+  location_id: string;
+  language?: string;
+  category: string;
+  severity: string;
+  summary: string;
+  immediate_action?: string;
+  reviewer?: string;
+  revision?: string;
+  sync_status?: string;
 }
 
 interface RealtimePayload {
@@ -45,16 +72,7 @@ interface RealtimePayload {
     by_category: Array<{ label: string; total: number; high_crit: number }>;
     by_severity: Array<{ severity: string; total: number; day: number; night: number }>;
     daily_trend: Array<{ date: string; total: number; day: number; night: number }>;
-    recent_cards: Array<{
-      soc_id: string;
-      report_date: string;
-      shift: string;
-      site_id: string;
-      location_id: string;
-      category: string;
-      severity: string;
-      summary: string;
-    }>;
+    recent_cards: SocLiveCardRow[];
   };
   modules: {
     spreadsheet_url: string;
@@ -101,6 +119,34 @@ interface RealtimePayload {
   };
 }
 
+type FeedTab = 'ptw' | 'soc_pending' | 'audit_list' | 'soc_live';
+
+interface CrossFilterState {
+  category: string | null;
+  ptwType: string | null;
+  ptwStatus: string | null;
+  pendingStage: string | null;
+  auditFinding: string | null;
+  auditStatus: string | null;
+  severity: string | null;
+  selectedDate: string | null;
+  dateFrom: string;
+  dateTo: string;
+}
+
+const EMPTY_FILTERS: CrossFilterState = {
+  category: null,
+  ptwType: null,
+  ptwStatus: null,
+  pendingStage: null,
+  auditFinding: null,
+  auditStatus: null,
+  severity: null,
+  selectedDate: null,
+  dateFrom: '',
+  dateTo: '',
+};
+
 const LABELS: Record<
   UiLanguage,
   {
@@ -131,6 +177,22 @@ const LABELS: Record<
     sourceSynced: string;
     loading: string;
     errorLoad: string;
+    powerBiHint: string;
+    clearAll: string;
+    exportCsv: string;
+    dateRange: string;
+    allDates: string;
+    last7d: string;
+    severitySlicer: string;
+    allSeverities: string;
+    detailTitle: string;
+    copyId: string;
+    copied: string;
+    openInReview: string;
+    prevRecord: string;
+    nextRecord: string;
+    clickRowHint: string;
+    overdueAlert: string;
   }
 > = {
   th: {
@@ -146,12 +208,12 @@ const LABELS: Record<
     kpiPending: 'คิว SOC ค้างดำเนินการ',
     kpiAudit: 'รายการตรวจ Audit List',
     kpiClosure: 'อัตราปิดงาน & ระบบ',
-    chartSocPareto: 'สัดส่วนบัตร SOC ตามหมวดหมู่ (รวม vs เสี่ยงสูง)',
-    chartPtwTypes: 'ใบอนุญาต PTW แยกตามประเภทงาน (200 รายการ)',
-    chartAuditCompliance: 'ผลตรวจ Audit Compliance & Non-Conformance',
-    chartDailyTrend: 'แนวโน้มบัตร SOC รายวัน (รวม · กะเช้า · กะดึก)',
-    chartPendingStages: 'คิว SOC Pending Item แยกตามขั้นตอนและระดับเสี่ยง',
-    drilldownTitle: 'ตารางข้อมูลสดแบบ Real-time (ค้นหาและกรองได้ทันที)',
+    chartSocPareto: 'สัดส่วนบัตร SOC ตามหมวดหมู่ (คลิกเพื่อกรอง)',
+    chartPtwTypes: 'ใบอนุญาต PTW แยกตามประเภทงาน (คลิกเพื่อกรอง)',
+    chartAuditCompliance: 'ผลตรวจ Audit Compliance (คลิกชิ้นกราฟเพื่อกรอง)',
+    chartDailyTrend: 'แนวโน้มบัตร SOC รายวัน (คลิกจุดวันที่เพื่อกรอง)',
+    chartPendingStages: 'คิว SOC Pending แยกตามขั้นตอน & ระดับเสี่ยง (คลิกกรอง)',
+    drilldownTitle: 'ตารางข้อมูลสดสไตล์ Power BI (คลิกแถวเพื่อดูรายละเอียดเต็ม)',
     searchPlaceholder: 'ค้นหารหัส, พื้นที่, รายละเอียด หรือผู้รับผิดชอบ...',
     highRiskOnly: 'เฉพาะเสี่ยงสูง / เลยกำหนด',
     showing: 'แสดง',
@@ -161,6 +223,22 @@ const LABELS: Record<
     sourceSynced: 'PostgreSQL สด + ชุดข้อมูล 200×3 แถว',
     loading: 'กำลังเชื่อมต่อข้อมูล Real-time...',
     errorLoad: 'ไม่สามารถดึงข้อมูล Real-time ได้ (กรุณาตรวจสอบการเชื่อมต่อ)',
+    powerBiHint: 'โหมด Power BI Interactive: คลิกที่กราฟ Donut แท่งข้อมูล หรือแถวตาราง เพื่อกรองและเปิดดูรายละเอียดแต่ละรายการได้ทันที',
+    clearAll: 'ล้างตัวกรองทั้งหมด',
+    exportCsv: 'Export CSV',
+    dateRange: 'ช่วงวันที่',
+    allDates: 'ทุกวัน',
+    last7d: '7 วันล่าสุด',
+    severitySlicer: 'ระดับเสี่ยง',
+    allSeverities: 'ทุกระดับ',
+    detailTitle: 'รายละเอียดข้อมูลเชิงลึก (Record Inspector)',
+    copyId: 'คัดลอกรหัส',
+    copied: 'คัดลอกแล้ว',
+    openInReview: 'เปิดในหน้าตรวจบัตร SSHE',
+    prevRecord: 'ก่อนหน้า',
+    nextRecord: 'ถัดไป',
+    clickRowHint: 'คลิกแถวใดก็ได้เพื่อเปิดแผงรายละเอียด',
+    overdueAlert: 'รายการนี้เลยกำหนดส่งมอบ (Overdue) กรุณาติดตามเร่งด่วน',
   },
   en: {
     liveBadge: 'REAL-TIME LIVE',
@@ -175,12 +253,12 @@ const LABELS: Record<
     kpiPending: 'SOC Pending Queue',
     kpiAudit: 'Audit List Findings',
     kpiClosure: 'Action Closure & Health',
-    chartSocPareto: 'SOC Categories (Total vs High/Critical)',
-    chartPtwTypes: 'PTW Permits by Work Type (200 Feed)',
-    chartAuditCompliance: 'Audit Compliance & Finding Breakdown',
-    chartDailyTrend: 'Daily Approved SOC Trend (Total · Day · Night)',
-    chartPendingStages: 'SOC Pending Backlog by Stage & Severity',
-    drilldownTitle: 'Live Operational Data Explorer (Instant Search & Filter)',
+    chartSocPareto: 'SOC Categories (Click bar to cross-filter)',
+    chartPtwTypes: 'PTW Permits by Work Type (Click to filter)',
+    chartAuditCompliance: 'Audit Compliance Donut (Click slice to filter)',
+    chartDailyTrend: 'Daily Approved SOC Trend (Click date to filter)',
+    chartPendingStages: 'SOC Pending Backlog (Click stage or risk)',
+    drilldownTitle: 'Interactive Operational Explorer (Click any row to inspect)',
     searchPlaceholder: 'Search ID, location, description, owner...',
     highRiskOnly: 'High Risk / Overdue Only',
     showing: 'Showing',
@@ -190,6 +268,22 @@ const LABELS: Record<
     sourceSynced: 'PostgreSQL Live + Synced 200×3 Sheet Feed',
     loading: 'Connecting real-time telemetry...',
     errorLoad: 'Unable to fetch real-time telemetry.',
+    powerBiHint: 'Power BI Interactive Mode: Click any chart bar, donut slice, date point, or table row to cross-filter and drill into full details.',
+    clearAll: 'Clear All Filters',
+    exportCsv: 'Export CSV',
+    dateRange: 'Date Range',
+    allDates: 'All Dates',
+    last7d: 'Last 7d',
+    severitySlicer: 'Severity',
+    allSeverities: 'All',
+    detailTitle: 'Record Detail Inspector',
+    copyId: 'Copy ID',
+    copied: 'Copied',
+    openInReview: 'Open in SSHE Review',
+    prevRecord: 'Previous',
+    nextRecord: 'Next',
+    clickRowHint: 'Click any row to open detail drawer',
+    overdueAlert: 'This item is past due (Overdue) — immediate follow-up recommended.',
   },
   ja: {
     liveBadge: 'リアルタイム稼働中',
@@ -204,12 +298,12 @@ const LABELS: Record<
     kpiPending: 'SOC保留キュー',
     kpiAudit: '監査リスト (Audit)',
     kpiClosure: '処置完了率・稼働状態',
-    chartSocPareto: 'SOC区分別内訳（合計 vs 高・重大リスク）',
-    chartPtwTypes: 'PTW作業区分別内訳（200件フィード）',
-    chartAuditCompliance: '監査適合率・指摘事項内訳',
-    chartDailyTrend: '日別SOC承認推移（合計・日勤・夜勤）',
-    chartPendingStages: 'SOC保留ステータス・リスク別内訳',
-    drilldownTitle: 'リアルタイム運用データ一覧（即時検索・フィルタ）',
+    chartSocPareto: 'SOC区分別内訳（バーをクリックして絞り込み）',
+    chartPtwTypes: 'PTW作業区分別（クリックして絞り込み）',
+    chartAuditCompliance: '監査適合率（円グラフをクリックして絞り込み）',
+    chartDailyTrend: '日別SOC承認推移（日付をクリックして絞り込み）',
+    chartPendingStages: 'SOC保留ステータス・リスク別（クリック絞り込み）',
+    drilldownTitle: 'インタラクティブ運用一覧（行をクリックして詳細表示）',
     searchPlaceholder: 'ID・エリア・内容・担当者で検索...',
     highRiskOnly: '高リスク・期限超過のみ',
     showing: '表示中',
@@ -219,11 +313,27 @@ const LABELS: Record<
     sourceSynced: 'PostgreSQL ライブ + 200×3シート同期',
     loading: 'リアルタイムデータを読み込み中...',
     errorLoad: 'リアルタイムデータの取得に失敗しました。',
+    powerBiHint: 'Power BIモード：グラフのバー・ドーナツ・日付・行をクリックすると即座にクロスフィルタ＆詳細表示されます。',
+    clearAll: 'フィルタを全解除',
+    exportCsv: 'CSV出力',
+    dateRange: '期間',
+    allDates: '全期間',
+    last7d: '直近7日',
+    severitySlicer: 'リスク',
+    allSeverities: 'すべて',
+    detailTitle: 'レコード詳細インスペクター',
+    copyId: 'IDをコピー',
+    copied: 'コピー完了',
+    openInReview: 'SSHE審査画面で開く',
+    prevRecord: '前へ',
+    nextRecord: '次へ',
+    clickRowHint: '行をクリックすると詳細パネルが開きます',
+    overdueAlert: '期限超過（Overdue）の項目です。速やかな対応が必要です。',
   },
 };
 
 function badgeClass(value: string): string {
-  const v = value.toLowerCase();
+  const v = (value || '').toLowerCase();
   if (v.includes('critical') || v.includes('major') || v.includes('overdue') || v.includes('suspended') || v.includes('hold')) {
     return 'bg-red-100 text-red-800 border-red-200';
   }
@@ -236,12 +346,38 @@ function badgeClass(value: string): string {
   return 'bg-sky-100 text-sky-900 border-sky-200';
 }
 
+function escapeCsvCell(val: unknown): string {
+  const str = String(val ?? '');
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function downloadRowsCsv(filename: string, rows: Array<Record<string, unknown>>) {
+  if (rows.length === 0) return;
+  const headers = Object.keys(rows[0]);
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => headers.map((h) => escapeCsvCell(r[h])).join(',')),
+  ];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 export default function RealtimeOpsDashboard({
   shiftFilter,
 }: {
   shiftFilter: 'ALL' | 'Day' | 'Night';
 }) {
-  const { activeUser } = useSocStore();
+  const { activeUser, setRoute, setSelectedCardId } = useSocStore();
   const { uiLang } = useUiLanguage();
   const L = LABELS[uiLang];
 
@@ -254,9 +390,15 @@ export default function RealtimeOpsDashboard({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [lastTickTime, setLastTickTime] = useState<string>('');
-  const [feedTab, setFeedTab] = useState<'ptw' | 'soc_pending' | 'audit_list' | 'soc_live'>('ptw');
+  const [feedTab, setFeedTab] = useState<FeedTab>('ptw');
   const [search, setSearch] = useState('');
   const [highRiskOnly, setHighRiskOnly] = useState(false);
+
+  // Power BI Cross-Filters & Slicers
+  const [filters, setFilters] = useState<CrossFilterState>(EMPTY_FILTERS);
+  // Slide-over Detail Inspector state
+  const [selectedRecordIdx, setSelectedRecordIdx] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
 
   const actorHeaders = useMemo(
     () =>
@@ -318,54 +460,232 @@ export default function RealtimeOpsDashboard({
     return () => window.clearInterval(id);
   }, [intervalSec, fetchRealtime]);
 
-  const filteredTableRows = useMemo(() => {
-    if (!data) return [];
-    const q = search.trim().toLowerCase();
-    const todayIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const todayIso = useMemo(
+    () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    []
+  );
 
-    if (feedTab === 'soc_live') {
-      return data.soc_live.recent_cards.filter((r) => {
-        if (highRiskOnly && r.severity !== 'Critical' && r.severity !== 'High') return false;
-        if (!q) return true;
-        return `${r.soc_id} ${r.location_id} ${r.category} ${r.summary}`.toLowerCase().includes(q);
-      });
+  const matchesDateFilters = useCallback(
+    (rowDate: string | undefined) => {
+      if (!rowDate) return true;
+      if (filters.selectedDate && rowDate !== filters.selectedDate) return false;
+      if (filters.dateFrom && rowDate < filters.dateFrom) return false;
+      if (filters.dateTo && rowDate > filters.dateTo) return false;
+      return true;
+    },
+    [filters.selectedDate, filters.dateFrom, filters.dateTo]
+  );
+
+  // Cross-filtered datasets per module (Power BI reactive computation!)
+  const crossFiltered = useMemo(() => {
+    if (!data) {
+      return {
+        soc: [] as SocLiveCardRow[],
+        ptw: [] as Array<Record<string, string>>,
+        socPending: [] as Array<Record<string, string>>,
+        auditList: [] as Array<Record<string, string>>,
+      };
     }
 
-    const sourceRows =
-      feedTab === 'ptw'
-        ? data.modules.ptw.rows
-        : feedTab === 'soc_pending'
-        ? data.modules.soc_pending.rows
-        : data.modules.audit_list.rows;
-
-    return sourceRows.filter((r) => {
-      if (highRiskOnly) {
-        if (feedTab === 'ptw') {
-          const isHot =
-            r.Permit_Type === 'Hot Work' ||
-            r.Permit_Type === 'Confined Space' ||
-            r.Status === 'Suspended' ||
-            r.SIMOPS_Conflict === 'Hold - Review';
-          if (!isHot) return false;
-        } else if (feedTab === 'soc_pending') {
-          const isHigh =
-            r.Severity === 'Critical' ||
-            r.Severity === 'High' ||
-            (Boolean(r.Due_Date) && r.Due_Date < todayIso);
-          if (!isHigh) return false;
-        } else if (feedTab === 'audit_list') {
-          const isMajor =
-            r.Finding_Type === 'Major Non-Conformance' ||
-            r.Risk_Rating === 'Critical' ||
-            r.Risk_Rating === 'High' ||
-            r.Status === 'Overdue';
-          if (!isMajor) return false;
-        }
-      }
-      if (!q) return true;
-      return Object.values(r).join(' ').toLowerCase().includes(q);
+    const soc = data.soc_live.recent_cards.filter((r) => {
+      if (!matchesDateFilters(r.report_date)) return false;
+      if (filters.category && r.category !== filters.category) return false;
+      if (filters.severity && r.severity !== filters.severity) return false;
+      if (highRiskOnly && r.severity !== 'Critical' && r.severity !== 'High') return false;
+      return true;
     });
-  }, [data, feedTab, search, highRiskOnly]);
+
+    const ptw = data.modules.ptw.rows.filter((r) => {
+      if (!matchesDateFilters(r.Issue_Date)) return false;
+      if (filters.ptwType && r.Permit_Type !== filters.ptwType) return false;
+      if (filters.ptwStatus && r.Status !== filters.ptwStatus) return false;
+      if (highRiskOnly) {
+        const isHot =
+          r.Permit_Type === 'Hot Work' ||
+          r.Permit_Type === 'Confined Space' ||
+          r.Status === 'Suspended' ||
+          r.SIMOPS_Conflict === 'Hold - Review';
+        if (!isHot) return false;
+      }
+      return true;
+    });
+
+    const socPending = data.modules.soc_pending.rows.filter((r) => {
+      if (!matchesDateFilters(r.Report_Date)) return false;
+      if (filters.category && r.Category !== filters.category) return false;
+      if (filters.pendingStage && r.Pending_Stage !== filters.pendingStage) return false;
+      if (filters.severity && r.Severity !== filters.severity) return false;
+      if (highRiskOnly) {
+        const isHigh =
+          r.Severity === 'Critical' ||
+          r.Severity === 'High' ||
+          (Boolean(r.Due_Date) && r.Due_Date < todayIso);
+        if (!isHigh) return false;
+      }
+      return true;
+    });
+
+    const auditList = data.modules.audit_list.rows.filter((r) => {
+      if (!matchesDateFilters(r.Audit_Date)) return false;
+      if (filters.auditFinding && r.Finding_Type !== filters.auditFinding) return false;
+      if (filters.auditStatus && r.Status !== filters.auditStatus) return false;
+      if (filters.severity && r.Risk_Rating !== filters.severity) return false;
+      if (highRiskOnly) {
+        const isMajor =
+          r.Finding_Type === 'Major Non-Conformance' ||
+          r.Risk_Rating === 'Critical' ||
+          r.Risk_Rating === 'High' ||
+          r.Status === 'Overdue';
+        if (!isMajor) return false;
+      }
+      return true;
+    });
+
+    return { soc, ptw, socPending, auditList };
+  }, [data, filters, highRiskOnly, matchesDateFilters, todayIso]);
+
+  const filteredTableRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list: Array<Record<string, unknown>> =
+      feedTab === 'ptw'
+        ? crossFiltered.ptw
+        : feedTab === 'soc_pending'
+        ? crossFiltered.socPending
+        : feedTab === 'audit_list'
+        ? crossFiltered.auditList
+        : (crossFiltered.soc as unknown as Array<Record<string, unknown>>);
+
+    if (!q) return list;
+    return list.filter((r) => Object.values(r).join(' ').toLowerCase().includes(q));
+  }, [crossFiltered, feedTab, search]);
+
+  // Active filter chips for Power BI ribbon
+  const activeChips = useMemo(() => {
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (filters.category) {
+      chips.push({
+        key: 'cat',
+        label: `Category: ${filters.category}`,
+        onClear: () => setFilters((f) => ({ ...f, category: null })),
+      });
+    }
+    if (filters.ptwType) {
+      chips.push({
+        key: 'ptwType',
+        label: `PTW Type: ${filters.ptwType}`,
+        onClear: () => setFilters((f) => ({ ...f, ptwType: null })),
+      });
+    }
+    if (filters.ptwStatus) {
+      chips.push({
+        key: 'ptwStatus',
+        label: `PTW Status: ${filters.ptwStatus}`,
+        onClear: () => setFilters((f) => ({ ...f, ptwStatus: null })),
+      });
+    }
+    if (filters.pendingStage) {
+      chips.push({
+        key: 'stage',
+        label: `Pending Stage: ${filters.pendingStage}`,
+        onClear: () => setFilters((f) => ({ ...f, pendingStage: null })),
+      });
+    }
+    if (filters.auditFinding) {
+      chips.push({
+        key: 'finding',
+        label: `Audit Finding: ${filters.auditFinding}`,
+        onClear: () => setFilters((f) => ({ ...f, auditFinding: null })),
+      });
+    }
+    if (filters.auditStatus) {
+      chips.push({
+        key: 'auditStatus',
+        label: `Audit Status: ${filters.auditStatus}`,
+        onClear: () => setFilters((f) => ({ ...f, auditStatus: null })),
+      });
+    }
+    if (filters.severity) {
+      chips.push({
+        key: 'sev',
+        label: `Risk: ${filters.severity}`,
+        onClear: () => setFilters((f) => ({ ...f, severity: null })),
+      });
+    }
+    if (filters.selectedDate) {
+      chips.push({
+        key: 'date',
+        label: `Date: ${filters.selectedDate}`,
+        onClear: () => setFilters((f) => ({ ...f, selectedDate: null })),
+      });
+    }
+    if (filters.dateFrom || filters.dateTo) {
+      chips.push({
+        key: 'range',
+        label: `Range: ${filters.dateFrom || '…'} → ${filters.dateTo || '…'}`,
+        onClear: () => setFilters((f) => ({ ...f, dateFrom: '', dateTo: '' })),
+      });
+    }
+    if (highRiskOnly) {
+      chips.push({
+        key: 'hr',
+        label: L.highRiskOnly,
+        onClear: () => setHighRiskOnly(false),
+      });
+    }
+    return chips;
+  }, [filters, highRiskOnly, L.highRiskOnly]);
+
+  const clearAllFilters = () => {
+    setFilters(EMPTY_FILTERS);
+    setHighRiskOnly(false);
+    setSearch('');
+    setSelectedRecordIdx(null);
+  };
+
+  // Clamp selected drawer index when filters shrink the table
+  useEffect(() => {
+    if (selectedRecordIdx !== null && selectedRecordIdx >= filteredTableRows.length) {
+      setSelectedRecordIdx(filteredTableRows.length > 0 ? filteredTableRows.length - 1 : null);
+    }
+  }, [filteredTableRows.length, selectedRecordIdx]);
+
+  // Keyboard navigation (Escape / Left / Right) when detail drawer is open
+  useEffect(() => {
+    if (selectedRecordIdx === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedRecordIdx(null);
+      if (e.key === 'ArrowLeft') setSelectedRecordIdx((i) => (i !== null && i > 0 ? i - 1 : i));
+      if (e.key === 'ArrowRight')
+        setSelectedRecordIdx((i) => (i !== null && i < filteredTableRows.length - 1 ? i + 1 : i));
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedRecordIdx, filteredTableRows.length]);
+
+  const activeDetailRow =
+    selectedRecordIdx !== null ? filteredTableRows[selectedRecordIdx] || null : null;
+
+  const activeDetailId = useMemo(() => {
+    if (!activeDetailRow) return '';
+    return String(
+      activeDetailRow.PTW_No ||
+        activeDetailRow.Pending_ID ||
+        activeDetailRow.Audit_ID ||
+        activeDetailRow.soc_id ||
+        ''
+    );
+  }, [activeDetailRow]);
+
+  const handleCopyId = async () => {
+    if (!activeDetailId) return;
+    try {
+      await navigator.clipboard.writeText(activeDetailId);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1600);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -402,6 +722,25 @@ export default function RealtimeOpsDashboard({
   const maxStage = Math.max(1, ...modules.soc_pending.by_stage.map((c) => c.count));
   const closurePct =
     soc.actions_total > 0 ? Math.round((soc.actions_closed / soc.actions_total) * 100) : 100;
+
+  // Dynamic KPI numbers reflecting active cross-filters!
+  const filteredSocCount = crossFiltered.soc.length;
+  const filteredHighCrit = crossFiltered.soc.filter(
+    (c) => c.severity === 'Critical' || c.severity === 'High'
+  ).length;
+  const filteredPtwActive = crossFiltered.ptw.filter(
+    (r) => r.Status === 'Active' || r.Status === 'Pending Sign-off'
+  ).length;
+  const filteredAuditCompliantPct =
+    crossFiltered.auditList.length > 0
+      ? Number(
+          (
+            (crossFiltered.auditList.filter((r) => r.Finding_Type === 'Compliant').length /
+              crossFiltered.auditList.length) *
+            100
+          ).toFixed(1)
+        )
+      : 0;
 
   // SVG Trend chart geometry
   const trend = soc.daily_trend;
@@ -452,8 +791,16 @@ export default function RealtimeOpsDashboard({
     };
   });
 
+  const isDetailOverdue = Boolean(
+    activeDetailRow &&
+      ((typeof activeDetailRow.Due_Date === 'string' &&
+        activeDetailRow.Due_Date < todayIso &&
+        activeDetailRow.Status !== 'Closed') ||
+        activeDetailRow.Status === 'Overdue')
+  );
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Live Real-Time Control Ribbon */}
       <div className="bg-[#0C1D30] text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-3">
@@ -551,71 +898,212 @@ export default function RealtimeOpsDashboard({
         </div>
       </div>
 
-      {/* Row 1: 6 Executive Real-Time KPI Cards */}
+      {/* Power BI Slicer & Cross-Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Date Range Slicer */}
+            <div className="flex items-center gap-1.5 text-xs">
+              <Calendar className="w-3.5 h-3.5 text-[#0F2942]" />
+              <span className="font-semibold text-slate-700">{L.dateRange}:</span>
+              <input
+                type="date"
+                value={filters.dateFrom}
+                onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value, selectedDate: null }))}
+                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#0F2942] focus:outline-none"
+              />
+              <span className="text-slate-400">–</span>
+              <input
+                type="date"
+                value={filters.dateTo}
+                onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value, selectedDate: null }))}
+                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#0F2942] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const from7 = new Date(Date.now() + (7 * 60 - 7 * 24 * 60) * 60 * 1000)
+                    .toISOString()
+                    .slice(0, 10);
+                  setFilters((f) => ({ ...f, dateFrom: from7, dateTo: todayIso, selectedDate: null }));
+                }}
+                className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700"
+              >
+                {L.last7d}
+              </button>
+              {(filters.dateFrom || filters.dateTo || filters.selectedDate) && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((f) => ({ ...f, dateFrom: '', dateTo: '', selectedDate: null }))}
+                  className="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-600"
+                >
+                  {L.allDates}
+                </button>
+              )}
+            </div>
+
+            {/* Severity Slicer */}
+            <div className="flex items-center gap-1 text-xs">
+              <Filter className="w-3.5 h-3.5 text-[#0F2942]" />
+              <span className="font-semibold text-slate-700 mr-1">{L.severitySlicer}:</span>
+              {([null, 'Critical', 'High', 'Medium', 'Low'] as const).map((sev) => {
+                const active = filters.severity === sev;
+                return (
+                  <button
+                    key={sev || 'ALL'}
+                    type="button"
+                    onClick={() => setFilters((f) => ({ ...f, severity: active ? null : sev }))}
+                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[#0F2942] text-white border-[#0F2942]'
+                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {sev || L.allSeverities}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeChips.length > 0 && (
+            <button
+              type="button"
+              onClick={clearAllFilters}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700"
+            >
+              <RotateCcw className="w-3 h-3" />
+              {L.clearAll} ({activeChips.length})
+            </button>
+          )}
+        </div>
+
+        {/* Active Cross-Filter Chips or Power BI Usage Hint */}
+        {activeChips.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100">
+            {activeChips.map((chip) => (
+              <span
+                key={chip.key}
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0F2942] text-white text-[11px] font-medium"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  onClick={chip.onClear}
+                  className="hover:text-amber-300"
+                  aria-label={`Remove ${chip.label}`}
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 pt-1 border-t border-slate-100">
+            <MousePointerClick className="w-3.5 h-3.5 text-[#D95D18] shrink-0" />
+            <span>{L.powerBiHint}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Row 1: 6 Clickable Executive Real-Time KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-[#0F2942]">
+        <button
+          type="button"
+          onClick={() => setFeedTab('soc_live')}
+          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-[#0F2942] transition-all hover:shadow-sm ${
+            feedTab === 'soc_live' ? 'ring-2 ring-[#0F2942]/30 border-[#0F2942]' : 'border-slate-200'
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             {L.kpiApprovedSoc}
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#0F2942]">
-            {soc.approved_cards}
+            {filteredSocCount}
+            {filteredSocCount !== soc.approved_cards && (
+              <span className="text-xs font-normal text-slate-400"> / {soc.approved_cards}</span>
+            )}
           </div>
           <div className="mt-1 text-[11px] text-slate-500 font-mono">
             Day {soc.day_cards} · Night {soc.night_cards}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-red-600">
+        <button
+          type="button"
+          onClick={() => setHighRiskOnly((prev) => !prev)}
+          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-red-600 transition-all hover:shadow-sm ${
+            highRiskOnly ? 'ring-2 ring-red-400 border-red-400 bg-red-50/40' : 'border-slate-200'
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-red-700">
             {L.kpiHighCrit}
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-red-700">
-            {soc.high_critical}
+            {filteredHighCrit}
           </div>
           <div className="mt-1 text-[11px] text-red-700/80 font-mono">
             Crit {soc.critical} · High {soc.high}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-blue-600">
+        <button
+          type="button"
+          onClick={() => setFeedTab('ptw')}
+          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-blue-600 transition-all hover:shadow-sm ${
+            feedTab === 'ptw' ? 'ring-2 ring-blue-500/30 border-blue-500' : 'border-slate-200'
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-blue-800 flex items-center justify-between">
             <span>{L.kpiPtw}</span>
             <Wrench className="w-3.5 h-3.5 text-blue-600" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
-            {modules.ptw.active_or_pending}{' '}
-            <span className="text-xs font-normal text-slate-400">/ {modules.ptw.total}</span>
+            {filteredPtwActive}{' '}
+            <span className="text-xs font-normal text-slate-400">/ {crossFiltered.ptw.length}</span>
           </div>
           <div className="mt-1 text-[11px] text-slate-600 font-mono">
             Hot/CS {modules.ptw.high_risk_permits} · SIMOPS {modules.ptw.simops_hold}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-amber-500">
+        <button
+          type="button"
+          onClick={() => setFeedTab('soc_pending')}
+          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-amber-500 transition-all hover:shadow-sm ${
+            feedTab === 'soc_pending' ? 'ring-2 ring-amber-500/30 border-amber-500' : 'border-slate-200'
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800 flex items-center justify-between">
             <span>{L.kpiPending}</span>
             <Clock className="w-3.5 h-3.5 text-amber-600" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-700">
-            {modules.soc_pending.total}
+            {crossFiltered.socPending.length}
           </div>
           <div className="mt-1 text-[11px] text-red-700 font-mono font-medium">
             High+Crit {modules.soc_pending.high_critical} · Overdue {modules.soc_pending.overdue}
           </div>
-        </div>
+        </button>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-teal-600">
+        <button
+          type="button"
+          onClick={() => setFeedTab('audit_list')}
+          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-teal-600 transition-all hover:shadow-sm ${
+            feedTab === 'audit_list' ? 'ring-2 ring-teal-500/30 border-teal-500' : 'border-slate-200'
+          }`}
+        >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-teal-800 flex items-center justify-between">
             <span>{L.kpiAudit}</span>
             <FileCheck2 className="w-3.5 h-3.5 text-teal-600" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
-            {modules.audit_list.compliance_pct}%
+            {filteredAuditCompliantPct}%
           </div>
           <div className="mt-1 text-[11px] text-slate-600 font-mono">
-            Open {modules.audit_list.open_total} · Major NC {modules.audit_list.major_nc}
+            Rows {crossFiltered.auditList.length} · Major NC {modules.audit_list.major_nc}
           </div>
-        </div>
+        </button>
 
         <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-emerald-600">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 flex items-center justify-between">
@@ -631,9 +1119,9 @@ export default function RealtimeOpsDashboard({
         </div>
       </div>
 
-      {/* Row 2: 3 Visual Analytics Charts */}
+      {/* Row 2: 3 Cross-Filtering Visual Analytics Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Chart 1: SOC Category Pareto */}
+        {/* Chart 1: Clickable SOC Category Pareto */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
@@ -641,38 +1129,56 @@ export default function RealtimeOpsDashboard({
             </h3>
             <span className="text-[11px] font-mono text-slate-400">n={soc.approved_cards}</span>
           </div>
-          <div className="space-y-2.5">
-            {soc.by_category.map((cat) => (
-              <div key={cat.label} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-700 font-medium truncate pr-2">{cat.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-700 shrink-0">
-                    {cat.total}{' '}
-                    {cat.high_crit > 0 && (
-                      <span className="text-[#D95D18] font-semibold">({cat.high_crit} H/C)</span>
-                    )}
-                  </span>
-                </div>
-                <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
-                  <div
-                    className="h-full bg-[#0F2942] transition-all duration-500"
-                    style={{ width: `${Math.max(4, (cat.total / maxCat) * 100)}%` }}
-                  />
-                </div>
-                {cat.high_crit > 0 && (
-                  <div className="h-1 bg-slate-100 rounded-full overflow-hidden">
+          <div className="space-y-1.5">
+            {soc.by_category.map((cat) => {
+              const isSelected = filters.category === cat.label;
+              const isDimmed = Boolean(filters.category && !isSelected);
+              return (
+                <button
+                  key={cat.label}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, category: isSelected ? null : cat.label }));
+                    if (!isSelected && feedTab !== 'soc_pending') setFeedTab('soc_live');
+                  }}
+                  className={`w-full text-left p-1.5 rounded-md transition-all ${
+                    isSelected
+                      ? 'bg-[#0F2942]/8 ring-1 ring-[#0F2942]'
+                      : isDimmed
+                      ? 'opacity-40 hover:opacity-80'
+                      : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-slate-800 font-medium truncate pr-2">{cat.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums text-slate-700 shrink-0">
+                      {cat.total}{' '}
+                      {cat.high_crit > 0 && (
+                        <span className="text-[#D95D18] font-semibold">({cat.high_crit} H/C)</span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#D95D18] transition-all duration-500"
-                      style={{ width: `${Math.max(4, (cat.high_crit / maxCat) * 100)}%` }}
+                      className="h-full bg-[#0F2942] transition-all duration-300"
+                      style={{ width: `${Math.max(4, (cat.total / maxCat) * 100)}%` }}
                     />
                   </div>
-                )}
-              </div>
-            ))}
+                  {cat.high_crit > 0 && (
+                    <div className="h-1 mt-0.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#D95D18] transition-all duration-300"
+                        style={{ width: `${Math.max(4, (cat.high_crit / maxCat) * 100)}%` }}
+                      />
+                    </div>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {/* Chart 2: PTW Permits by Work Type */}
+        {/* Chart 2: Clickable PTW Permits by Work Type + Status Pills */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
@@ -682,45 +1188,71 @@ export default function RealtimeOpsDashboard({
               {modules.ptw.closure_pct}% Closed
             </span>
           </div>
-          <div className="space-y-2.5">
+          <div className="space-y-1.5">
             {modules.ptw.by_type.map((item) => {
               const isHighRiskType =
                 item.label === 'Hot Work' || item.label === 'Confined Space';
+              const isSelected = filters.ptwType === item.label;
+              const isDimmed = Boolean(filters.ptwType && !isSelected);
               return (
-                <div key={item.label} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-700 font-medium truncate pr-2">{item.label}</span>
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, ptwType: isSelected ? null : item.label }));
+                    setFeedTab('ptw');
+                  }}
+                  className={`w-full text-left p-1.5 rounded-md transition-all ${
+                    isSelected
+                      ? 'bg-blue-50 ring-1 ring-blue-600'
+                      : isDimmed
+                      ? 'opacity-40 hover:opacity-80'
+                      : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="text-slate-800 font-medium truncate pr-2">{item.label}</span>
                     <span className="font-mono text-[11px] tabular-nums font-semibold text-slate-800">
                       {item.count}
                     </span>
                   </div>
                   <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${
+                      className={`h-full rounded-full transition-all duration-300 ${
                         isHighRiskType ? 'bg-[#D95D18]' : 'bg-blue-600'
                       }`}
                       style={{ width: `${Math.max(5, (item.count / maxPtw) * 100)}%` }}
                     />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
           <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-            {modules.ptw.by_status.map((st) => (
-              <span
-                key={st.label}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${badgeClass(
-                  st.label
-                )}`}
-              >
-                {st.label}: <strong className="font-mono">{st.count}</strong>
-              </span>
-            ))}
+            {modules.ptw.by_status.map((st) => {
+              const active = filters.ptwStatus === st.label;
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, ptwStatus: active ? null : st.label }));
+                    setFeedTab('ptw');
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-all ${
+                    active
+                      ? 'ring-2 ring-[#0F2942] scale-[1.03] ' + badgeClass(st.label)
+                      : badgeClass(st.label) + ' hover:opacity-85'
+                  }`}
+                >
+                  {st.label}: <strong className="font-mono">{st.count}</strong>
+                </button>
+              );
+            })}
           </div>
         </section>
 
-        {/* Chart 3: Audit Compliance Donut */}
+        {/* Chart 3: Clickable Audit Compliance Donut */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
@@ -734,25 +1266,37 @@ export default function RealtimeOpsDashboard({
           <div className="flex items-center gap-4">
             <svg viewBox="0 0 120 120" className="w-28 h-28 shrink-0">
               <circle cx="60" cy="60" r={donutRadius} fill="none" stroke="#F1F5F9" strokeWidth="14" />
-              {donutSlices.map((s) => (
-                <circle
-                  key={s.label}
-                  cx="60"
-                  cy="60"
-                  r={donutRadius}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth="14"
-                  strokeDasharray={`${s.len} ${donutCirc}`}
-                  strokeDashoffset={s.offset}
-                  transform="rotate(-90 60 60)"
-                />
-              ))}
+              {donutSlices.map((s) => {
+                const isSelected = filters.auditFinding === s.label;
+                const isDimmed = Boolean(filters.auditFinding && !isSelected);
+                return (
+                  <circle
+                    key={s.label}
+                    cx="60"
+                    cy="60"
+                    r={donutRadius}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth={isSelected ? '18' : '14'}
+                    strokeDasharray={`${s.len} ${donutCirc}`}
+                    strokeDashoffset={s.offset}
+                    transform="rotate(-90 60 60)"
+                    opacity={isDimmed ? 0.3 : 1}
+                    className="cursor-pointer transition-all"
+                    onClick={() => {
+                      setFilters((f) => ({ ...f, auditFinding: isSelected ? null : s.label }));
+                      setFeedTab('audit_list');
+                    }}
+                  >
+                    <title>{`${s.label}: ${s.count} (${s.pct}%)`}</title>
+                  </circle>
+                );
+              })}
               <text
                 x="60"
                 y="57"
                 textAnchor="middle"
-                className="fill-[#0F2942] font-mono font-bold text-[16px]"
+                className="fill-[#0F2942] font-mono font-bold text-[15px]"
               >
                 {modules.audit_list.closure_pct}%
               </text>
@@ -761,40 +1305,68 @@ export default function RealtimeOpsDashboard({
               </text>
             </svg>
 
-            <div className="flex-1 space-y-2 min-w-0">
-              {donutSlices.map((s) => (
-                <div key={s.label} className="flex items-center justify-between gap-2 text-xs">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: s.color }}
-                    />
-                    <span className="text-slate-700 truncate">{s.label}</span>
-                  </span>
-                  <span className="font-mono text-[11px] font-semibold text-slate-900 shrink-0">
-                    {s.count} ({s.pct}%)
-                  </span>
-                </div>
-              ))}
+            <div className="flex-1 space-y-1.5 min-w-0">
+              {donutSlices.map((s) => {
+                const isSelected = filters.auditFinding === s.label;
+                const isDimmed = Boolean(filters.auditFinding && !isSelected);
+                return (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => {
+                      setFilters((f) => ({ ...f, auditFinding: isSelected ? null : s.label }));
+                      setFeedTab('audit_list');
+                    }}
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-xs transition-all ${
+                      isSelected
+                        ? 'bg-slate-100 ring-1 ring-[#0F2942] font-semibold'
+                        : isDimmed
+                        ? 'opacity-40 hover:opacity-80'
+                        : 'hover:bg-slate-50'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <span className="text-slate-700 truncate">{s.label}</span>
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-900 shrink-0">
+                      {s.count} ({s.pct}%)
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
-            {modules.audit_list.by_status.map((st) => (
-              <span
-                key={st.label}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium ${badgeClass(
-                  st.label
-                )}`}
-              >
-                {st.label}: <strong className="font-mono">{st.count}</strong>
-              </span>
-            ))}
+            {modules.audit_list.by_status.map((st) => {
+              const active = filters.auditStatus === st.label;
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, auditStatus: active ? null : st.label }));
+                    setFeedTab('audit_list');
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-all ${
+                    active
+                      ? 'ring-2 ring-[#0F2942] scale-[1.03] ' + badgeClass(st.label)
+                      : badgeClass(st.label) + ' hover:opacity-85'
+                  }`}
+                >
+                  {st.label}: <strong className="font-mono">{st.count}</strong>
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>
 
-      {/* Row 3: Daily SOC Trend Line Chart + SOC Pending Stages */}
+      {/* Row 3: Clickable Daily SOC Trend Line Chart + Clickable SOC Pending Stages */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -815,7 +1387,7 @@ export default function RealtimeOpsDashboard({
           </div>
 
           <div className="w-full overflow-x-auto">
-            <svg viewBox={`0 0 ${chartW} ${chartH + 22}`} className="w-full min-w-[420px] h-48">
+            <svg viewBox={`0 0 ${chartW} ${chartH + 26}`} className="w-full min-w-[420px] h-52">
               {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                 const y = padY + plotH - t * plotH;
                 const val = Math.round(t * maxTrendY);
@@ -834,25 +1406,60 @@ export default function RealtimeOpsDashboard({
               {nightLine && <polyline points={nightLine} fill="none" stroke="#0D9488" strokeWidth="1.8" />}
               {trend.map((d, i) => {
                 const [cx, cy] = toPoint(i, d.total).split(',');
+                const isSelected = filters.selectedDate === d.date;
                 return (
-                  <g key={d.date}>
-                    <circle cx={cx} cy={cy} r="3.5" fill="#0F2942" />
+                  <g
+                    key={d.date}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      setFilters((f) => ({
+                        ...f,
+                        selectedDate: isSelected ? null : d.date,
+                        dateFrom: '',
+                        dateTo: '',
+                      }))
+                    }
+                  >
+                    {isSelected && (
+                      <line
+                        x1={cx}
+                        y1={padY}
+                        x2={cx}
+                        y2={padY + plotH}
+                        stroke="#D95D18"
+                        strokeWidth="1.5"
+                        strokeDasharray="2 2"
+                      />
+                    )}
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isSelected ? '6.5' : '4.5'}
+                      fill={isSelected ? '#D95D18' : '#0F2942'}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.5"
+                    />
                     <text
                       x={cx}
-                      y={Number(cy) - 7}
+                      y={Number(cy) - 9}
                       textAnchor="middle"
-                      className="fill-[#0F2942] font-mono font-semibold text-[10px]"
+                      className={`font-mono font-bold text-[10px] ${
+                        isSelected ? 'fill-[#D95D18]' : 'fill-[#0F2942]'
+                      }`}
                     >
                       {d.total}
                     </text>
                     <text
                       x={cx}
-                      y={chartH + 12}
+                      y={chartH + 14}
                       textAnchor="middle"
-                      className="fill-slate-500 font-mono text-[9.5px]"
+                      className={`font-mono text-[10px] ${
+                        isSelected ? 'fill-[#D95D18] font-bold' : 'fill-slate-500'
+                      }`}
                     >
                       {d.date.slice(5)}
                     </text>
+                    <title>{`${d.date}: Total ${d.total} (Day ${d.day}, Night ${d.night}) — click to filter`}</title>
                   </g>
                 );
               })}
@@ -869,60 +1476,95 @@ export default function RealtimeOpsDashboard({
               Overdue {modules.soc_pending.overdue}
             </span>
           </div>
-          <div className="space-y-2.5">
-            {modules.soc_pending.by_stage.map((st) => (
-              <div key={st.label} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-slate-700">{st.label}</span>
-                  <span className="font-mono text-[11px] font-semibold text-slate-900">
-                    {st.count}
-                  </span>
-                </div>
-                <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-amber-500 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.max(5, (st.count / maxStage) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+          <div className="space-y-1.5">
+            {modules.soc_pending.by_stage.map((st) => {
+              const isSelected = filters.pendingStage === st.label;
+              const isDimmed = Boolean(filters.pendingStage && !isSelected);
+              return (
+                <button
+                  key={st.label}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, pendingStage: isSelected ? null : st.label }));
+                    setFeedTab('soc_pending');
+                  }}
+                  className={`w-full text-left p-1.5 rounded-md transition-all ${
+                    isSelected
+                      ? 'bg-amber-50 ring-1 ring-amber-500'
+                      : isDimmed
+                      ? 'opacity-40 hover:opacity-80'
+                      : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="font-mono text-slate-700">{st.label}</span>
+                    <span className="font-mono text-[11px] font-semibold text-slate-900">
+                      {st.count}
+                    </span>
+                  </div>
+                  <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-amber-500 rounded-full transition-all duration-300"
+                      style={{ width: `${Math.max(5, (st.count / maxStage) * 100)}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
           <div className="pt-2 border-t border-slate-100 grid grid-cols-4 gap-2 text-center">
             {['Critical', 'High', 'Medium', 'Low'].map((sev) => {
               const found = modules.soc_pending.by_severity.find((x) => x.label === sev)?.count || 0;
+              const active = filters.severity === sev;
               return (
-                <div key={sev} className={`rounded-md border px-2 py-1.5 ${badgeClass(sev)}`}>
+                <button
+                  key={sev}
+                  type="button"
+                  onClick={() => {
+                    setFilters((f) => ({ ...f, severity: active ? null : sev }));
+                    setFeedTab('soc_pending');
+                  }}
+                  className={`rounded-md border px-2 py-1.5 transition-all ${badgeClass(sev)} ${
+                    active ? 'ring-2 ring-[#0F2942] scale-[1.03]' : 'hover:opacity-85'
+                  }`}
+                >
                   <div className="text-[10px] font-semibold">{sev}</div>
                   <div className="font-mono text-sm font-bold">{found}</div>
-                </div>
+                </button>
               );
             })}
           </div>
         </section>
       </div>
 
-      {/* Row 4: Live Searchable 200-Row Data Explorer */}
+      {/* Row 4: Power BI Interactive Drill-Down Explorer */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <ClipboardList className="w-4 h-4 text-[#0F2942]" />
-            <h3 className="text-sm font-semibold text-slate-900">{L.drilldownTitle}</h3>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">{L.drilldownTitle}</h3>
+              <p className="text-[11px] text-slate-500">{L.clickRowHint}</p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg text-xs">
               {(
                 [
-                  { id: 'ptw', label: `PTW (${modules.ptw.total})` },
-                  { id: 'soc_pending', label: `SOC Pending (${modules.soc_pending.total})` },
-                  { id: 'audit_list', label: `Audit List (${modules.audit_list.total})` },
-                  { id: 'soc_live', label: `SOC Live (${soc.approved_cards})` },
+                  { id: 'ptw', label: `PTW (${crossFiltered.ptw.length})` },
+                  { id: 'soc_pending', label: `SOC Pending (${crossFiltered.socPending.length})` },
+                  { id: 'audit_list', label: `Audit List (${crossFiltered.auditList.length})` },
+                  { id: 'soc_live', label: `SOC Live (${crossFiltered.soc.length})` },
                 ] as const
               ).map((tb) => (
                 <button
                   key={tb.id}
                   type="button"
-                  onClick={() => setFeedTab(tb.id)}
+                  onClick={() => {
+                    setFeedTab(tb.id);
+                    setSelectedRecordIdx(null);
+                  }}
                   className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
                     feedTab === tb.id
                       ? 'bg-white text-[#0F2942] shadow-xs font-semibold'
@@ -933,6 +1575,18 @@ export default function RealtimeOpsDashboard({
                 </button>
               ))}
             </div>
+
+            <button
+              type="button"
+              disabled={filteredTableRows.length === 0}
+              onClick={() =>
+                downloadRowsCsv(`smart_soc_${feedTab}_${todayIso}.csv`, filteredTableRows)
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5 text-[#0F2942]" />
+              {L.exportCsv}
+            </button>
           </div>
         </div>
 
@@ -960,13 +1614,13 @@ export default function RealtimeOpsDashboard({
               <span>{L.highRiskOnly}</span>
             </label>
             <span className="text-xs font-mono text-slate-500">
-              {L.showing} {Math.min(filteredTableRows.length, 60)} {L.of} {filteredTableRows.length}{' '}
+              {L.showing} {Math.min(filteredTableRows.length, 100)} {L.of} {filteredTableRows.length}{' '}
               {L.rowsUnit}
             </span>
           </div>
         </div>
 
-        <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+        <div className="overflow-x-auto max-h-[440px] overflow-y-auto">
           {feedTab === 'ptw' && (
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-100 text-slate-600 sticky top-0 z-10">
@@ -981,8 +1635,14 @@ export default function RealtimeOpsDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(filteredTableRows as Array<Record<string, string>>).slice(0, 60).map((r) => (
-                  <tr key={r.PTW_No} className="hover:bg-slate-50">
+                {(filteredTableRows as Array<Record<string, string>>).slice(0, 100).map((r, idx) => (
+                  <tr
+                    key={r.PTW_No}
+                    onClick={() => setSelectedRecordIdx(idx)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedRecordIdx === idx ? 'bg-blue-50/80' : 'hover:bg-slate-50'
+                    }`}
+                  >
                     <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
                       {r.PTW_No}
                     </td>
@@ -995,7 +1655,7 @@ export default function RealtimeOpsDashboard({
                     <td className="px-4 py-2 font-medium text-slate-900 whitespace-nowrap">
                       {r.Permit_Type}
                     </td>
-                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate" title={r.Work_Description}>
+                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate">
                       {r.Work_Description}
                     </td>
                     <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
@@ -1026,8 +1686,14 @@ export default function RealtimeOpsDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(filteredTableRows as Array<Record<string, string>>).slice(0, 60).map((r) => (
-                  <tr key={r.Pending_ID} className="hover:bg-slate-50">
+                {(filteredTableRows as Array<Record<string, string>>).slice(0, 100).map((r, idx) => (
+                  <tr
+                    key={r.Pending_ID}
+                    onClick={() => setSelectedRecordIdx(idx)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedRecordIdx === idx ? 'bg-amber-50/80' : 'hover:bg-slate-50'
+                    }`}
+                  >
                     <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
                       {r.Pending_ID}
                       <div className="text-[10px] font-normal text-slate-500">{r.SOC_ID}</div>
@@ -1046,7 +1712,7 @@ export default function RealtimeOpsDashboard({
                         {r.Pending_Stage}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate" title={r.Observation_Summary}>
+                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate">
                       {r.Observation_Summary}
                     </td>
                     <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
@@ -1073,8 +1739,14 @@ export default function RealtimeOpsDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(filteredTableRows as Array<Record<string, string>>).slice(0, 60).map((r) => (
-                  <tr key={r.Audit_ID} className="hover:bg-slate-50">
+                {(filteredTableRows as Array<Record<string, string>>).slice(0, 100).map((r, idx) => (
+                  <tr
+                    key={r.Audit_ID}
+                    onClick={() => setSelectedRecordIdx(idx)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedRecordIdx === idx ? 'bg-teal-50/80' : 'hover:bg-slate-50'
+                    }`}
+                  >
                     <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
                       {r.Audit_ID}
                     </td>
@@ -1089,7 +1761,7 @@ export default function RealtimeOpsDashboard({
                         {r.Finding_Type}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate" title={r.Finding_Description}>
+                    <td className="px-4 py-2 text-slate-700 max-w-xs truncate">
                       {r.Finding_Description}
                     </td>
                     <td className="px-4 py-2 whitespace-nowrap">
@@ -1121,10 +1793,14 @@ export default function RealtimeOpsDashboard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {(
-                  filteredTableRows as RealtimePayload['soc_live']['recent_cards']
-                ).map((r) => (
-                  <tr key={r.soc_id} className="hover:bg-slate-50">
+                {(filteredTableRows as unknown as SocLiveCardRow[]).slice(0, 100).map((r, idx) => (
+                  <tr
+                    key={r.soc_id}
+                    onClick={() => setSelectedRecordIdx(idx)}
+                    className={`cursor-pointer transition-colors ${
+                      selectedRecordIdx === idx ? 'bg-slate-100' : 'hover:bg-slate-50'
+                    }`}
+                  >
                     <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
                       {r.soc_id}
                     </td>
@@ -1140,7 +1816,7 @@ export default function RealtimeOpsDashboard({
                         {r.severity}
                       </span>
                     </td>
-                    <td className="px-4 py-2 text-slate-700 max-w-md truncate" title={r.summary}>
+                    <td className="px-4 py-2 text-slate-700 max-w-md truncate">
                       {r.summary}
                     </td>
                   </tr>
@@ -1157,6 +1833,180 @@ export default function RealtimeOpsDashboard({
           )}
         </div>
       </section>
+
+      {/* Slide-Over Record Detail Inspector Drawer (Power BI Drill-Through) */}
+      {activeDetailRow && selectedRecordIdx !== null && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
+          <button
+            type="button"
+            aria-label="Close backdrop"
+            className="flex-1 cursor-default"
+            onClick={() => setSelectedRecordIdx(null)}
+          />
+          <aside className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
+            {/* Drawer Header */}
+            <div className="bg-[#0C1D30] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 text-[11px] text-amber-300 font-semibold uppercase tracking-wide">
+                  <span>{L.detailTitle}</span>
+                  <span className="font-mono text-slate-400">
+                    ({selectedRecordIdx + 1} / {filteredTableRows.length})
+                  </span>
+                </div>
+                <div className="font-mono text-lg font-bold text-white truncate">
+                  {activeDetailId}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedRecordIdx(null)}
+                className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/10"
+                aria-label="Close inspector"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {isDetailOverdue && (
+                <div className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-900 flex items-center gap-2 font-medium">
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>{L.overdueAlert}</span>
+                </div>
+              )}
+
+              {/* Primary Description Box */}
+              {Boolean(
+                activeDetailRow.Work_Description ||
+                  activeDetailRow.Observation_Summary ||
+                  activeDetailRow.Finding_Description ||
+                  activeDetailRow.summary
+              ) && (
+                <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-1">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Description / Observation
+                  </div>
+                  <p className="text-sm text-slate-900 leading-relaxed">
+                    {String(
+                      activeDetailRow.Work_Description ||
+                        activeDetailRow.Observation_Summary ||
+                        activeDetailRow.Finding_Description ||
+                        activeDetailRow.summary
+                    )}
+                  </p>
+                </div>
+              )}
+
+              {/* Structured Key-Value Metadata Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {Object.entries(activeDetailRow)
+                  .filter(
+                    ([k]) =>
+                      ![
+                        'Work_Description',
+                        'Observation_Summary',
+                        'Finding_Description',
+                        'summary',
+                      ].includes(k)
+                  )
+                  .map(([key, value]) => {
+                    const strVal = String(value ?? '—') || '—';
+                    const isBadgeField = /status|severity|risk|finding|stage|simops/i.test(key);
+                    return (
+                      <div
+                        key={key}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 space-y-1"
+                      >
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          {key.replace(/_/g, ' ')}
+                        </div>
+                        <div className="text-xs font-medium text-slate-900 break-words">
+                          {isBadgeField ? (
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeClass(
+                                strVal
+                              )}`}
+                            >
+                              {strVal}
+                            </span>
+                          ) : (
+                            <span className={/id|date|no|ref/i.test(key) ? 'font-mono' : ''}>
+                              {strVal}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+
+            {/* Drawer Footer Controls */}
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={selectedRecordIdx <= 0}
+                  onClick={() => setSelectedRecordIdx((i) => (i !== null && i > 0 ? i - 1 : i))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  {L.prevRecord}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedRecordIdx >= filteredTableRows.length - 1}
+                  onClick={() =>
+                    setSelectedRecordIdx((i) =>
+                      i !== null && i < filteredTableRows.length - 1 ? i + 1 : i
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                >
+                  {L.nextRecord}
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyId()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                  {copiedId ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      {L.copied}
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      {L.copyId}
+                    </>
+                  )}
+                </button>
+
+                {feedTab === 'soc_live' && activeDetailId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCardId(activeDetailId);
+                      setSelectedRecordIdx(null);
+                      setRoute('/admin/review');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858]"
+                  >
+                    <span>{L.openInReview}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

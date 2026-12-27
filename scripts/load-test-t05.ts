@@ -10,6 +10,9 @@ const TOTAL_CARDS = Math.max(1, Number(process.env.TOTAL_CARDS || 200));
 const CONCURRENCY = Math.max(1, Math.min(50, Number(process.env.CONCURRENCY || 10)));
 const LOGIN_EMAIL = process.env.LOAD_TEST_EMAIL || 'somchai@rig-alpha.offshore.local';
 const LOGIN_PASSWORD = process.env.LOAD_TEST_PASSWORD || 'SmartSoc#2026';
+const ADMIN_EMAIL = process.env.LOAD_TEST_ADMIN_EMAIL || 'wichai@rig-alpha.offshore.local';
+const ADMIN_PASSWORD = process.env.LOAD_TEST_ADMIN_PASSWORD || 'SmartSoc#2026';
+const CLEANUP_AFTER = process.env.CLEANUP_AFTER !== 'false';
 
 async function runLoadTest() {
   console.log(`\n=== SMART SOC T05 Load Test ===`);
@@ -110,7 +113,26 @@ async function runLoadTest() {
     idempotencyDuplicates,
   });
 
-  console.log(JSON.stringify(report, null, 2));
+  let cleanupSummary: { deleted_t05_cards: number } | null = null;
+  if (CLEANUP_AFTER) {
+    const adminLoginRes = await fetch(`${TARGET_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
+    });
+    if (adminLoginRes.ok) {
+      const { token: adminToken } = (await adminLoginRes.json()) as { token: string };
+      const cleanRes = await fetch(`${TARGET_URL}/api/cards/t05-cleanup`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      if (cleanRes.ok) {
+        cleanupSummary = (await cleanRes.json()) as { deleted_t05_cards: number };
+      }
+    }
+  }
+
+  console.log(JSON.stringify({ ...report, cleanup: cleanupSummary }, null, 2));
   if (!report.passed_blueprint_t05) {
     process.exit(1);
   }

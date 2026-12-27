@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   computeOffshoreReportDate,
@@ -8,10 +8,10 @@ import {
   hasNegationMismatch,
 } from '../../src/lib/cer.ts';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { actionItems, socCards, socFiles, socRevisions } from '../db/schema.ts';
+import { actionItems, socCards, socFiles, socRevisions, systemEvents } from '../db/schema.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
-import { assertCardAccess, canReviewCards, resolveActor } from '../middleware/actor.ts';
+import { assertCardAccess, canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
 
 export const createCardSchema = z.object({
   client_id: z.string().trim().min(4).max(120),
@@ -137,6 +137,31 @@ export function createCardsRouter(): Router {
     return res.json({
       cards: filtered.map((r) => mapCardToDto(r, revMap.get(r.socId) || [], actor)),
     });
+  });
+
+  // DELETE /api/cards/t05-cleanup — Admin-only safe cleanup strictly for synthetic T05 load-test cards (client_id LIKE 't05-%')
+  router.delete('/t05-cleanup', async (req, res) => {
+    const actor = resolveActor(req);
+    if (!canManageSettings(actor)) {
+      return res.status(403).json({ error: '403 Forbidden: เฉพาะ Admin / IT Settings เท่านั้นที่ล้างข้อมูลทดสอบ T05 ได้' });
+    }
+
+    const db = getDb();
+    const deleted = await db.transaction(async (tx) => {
+      const targetCards = await tx
+        .select({ socId: socCards.socId })
+        .from(socCards)
+        .where(like(socCards.clientId, 't05-%'));
+
+      const socIds = targetCards.map((c) => c.socId);
+      if (socIds.length === 0) return 0;
+
+      await tx.delete(systemEvents).where(inArray(systemEvents.socId, socIds));
+      await tx.delete(socCards).where(like(socCards.clientId, 't05-%'));
+      return socIds.length;
+    });
+
+    return res.json({ ok: true, deleted_t05_cards: deleted });
   });
 
   // GET /api/cards/:socId — Fetch single card with backend RBAC + IDOR logging (T04)

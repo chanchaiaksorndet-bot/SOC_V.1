@@ -26,6 +26,7 @@ import AdminReviewPage from './pages/AdminReviewPage';
 import AdminReportsPage from './pages/AdminReportsPage';
 import AdminSettingsPage from './pages/AdminSettingsPage';
 import DashboardPage from './pages/DashboardPage';
+import ErrorBoundary from './components/ErrorBoundary';
 
 interface NavItem {
   path: RoutePath;
@@ -291,8 +292,10 @@ function WorkspaceShell() {
 
 export default function App() {
   return (
-    <SocProvider>
-      <WorkspaceShell />
-    </SocProvider>
+    <ErrorBoundary>
+      <SocProvider>
+        <WorkspaceShell />
+      </SocProvider>
+    </ErrorBoundary>
   );
 }

@@ -687,34 +687,37 @@ export default function AdminReviewPage() {
               )}
 
               {canModify && (
-                <form onSubmit={handleAddAction} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-2 border-t border-slate-100">
+                <form onSubmit={handleAddAction} className="space-y-2.5 pt-2 border-t border-slate-100">
                   <input
                     type="text"
                     value={actionDesc}
                     onChange={(e) => setActionDesc(e.target.value)}
                     placeholder="เพิ่มงานแก้ไขใหม่ (เช่น เปลี่ยนสลิงและตรวจรหัสสี)..."
-                    className="sm:col-span-6 rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
                   />
-                  <input
-                    type="text"
-                    value={actionOwner}
-                    onChange={(e) => setActionOwner(e.target.value)}
-                    placeholder="ผู้รับผิดชอบ"
-                    className="sm:col-span-3 rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900"
-                  />
-                  <input
-                    type="date"
-                    value={actionDue}
-                    onChange={(e) => setActionDue(e.target.value)}
-                    className="sm:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 font-mono text-xs text-slate-900"
-                  />
-                  <button
-                    type="submit"
-                    className="sm:col-span-1 inline-flex items-center justify-center rounded-md bg-slate-900 text-white py-1.5 hover:bg-slate-800"
-                    aria-label="เพิ่มงานแก้ไข"
-                  >
-                    <Plus className="w-4 h-4" />
-                  </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <input
+                      type="text"
+                      value={actionOwner}
+                      onChange={(e) => setActionOwner(e.target.value)}
+                      placeholder="ผู้รับผิดชอบ"
+                      className="sm:col-span-6 rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    />
+                    <input
+                      type="date"
+                      value={actionDue}
+                      onChange={(e) => setActionDue(e.target.value)}
+                      className="sm:col-span-4 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-md bg-slate-900 text-white py-1.5 px-3 text-xs font-medium hover:bg-slate-800 whitespace-nowrap"
+                      aria-label="เพิ่มงานแก้ไข"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      เพิ่มงาน
+                    </button>
+                  </div>
                 </form>
               )}
             </div>

@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  computeCER,
+  computeCharacterEditDistance,
+  computeOffshoreReportDate,
+  computeReportApprovalHash,
+  detectNegationTerms,
+  hasNegationMismatch,
+} from './cer.ts';
+
+test('computeCER returns 0% for identical Thai/EN/MS strings with whitespace normalization', () => {
+  const r = computeCER('ยังไม่ได้เปลี่ยนสลิง  ที่ชำรุด', 'ยังไม่ได้เปลี่ยนสลิง ที่ชำรุด');
+  assert.equal(r.edits, 0);
+  assert.equal(r.cerPercent, 0);
+});
+
+test('computeCER calculates accurate edit distance for OCR character omission', () => {
+  const ref = 'แรงดันสูง';
+  const hyp = 'แรงดันสง';
+  const edits = computeCharacterEditDistance(ref, hyp);
+  const res = computeCER(ref, hyp);
+  assert.equal(edits, 1);
+  assert.equal(res.edits, 1);
+  assert.equal(res.refLength, Array.from(ref).length);
+  assert.ok(res.cerPercent > 0 && res.cerPercent < 20);
+});
+
+test('computeCER handles empty reference safely', () => {
+  const res = computeCER('   ', 'abc');
+  assert.equal(res.cerPercent, 0);
+  assert.equal(res.refLength, 0);
+});
+
+test('T02 Negation Guard catches dropped Thai negation ("ยังไม่ได้" without "not yet")', () => {
+  const source = 'ยังไม่ได้เปลี่ยนสลิงที่ชำรุด บริเวณ Pipe Deck';
+  const badTranslation = 'The damaged lifting sling at Pipe Deck was replaced.';
+  const goodTranslation = 'The damaged lifting sling at Pipe Deck has not yet been replaced.';
+
+  assert.ok(detectNegationTerms(source).includes('ยังไม่ได้'));
+  assert.equal(hasNegationMismatch(source, badTranslation), true);
+  assert.equal(hasNegationMismatch(source, goodTranslation), false);
+});
+
+test('T02 Negation Guard catches dropped Malay negation ("belum" / "tidak")', () => {
+  const source = 'Tumpahan minyak hidraulik belum dibersihkan.';
+  assert.equal(hasNegationMismatch(source, 'Hydraulic oil spill was cleaned.'), true);
+  assert.equal(hasNegationMismatch(source, 'Hydraulic oil spill has not yet been cleaned.'), false);
+});
+
+test('computeOffshoreReportDate attributes Night shift 00:00-05:59 UTC+7 to previous operational day', () => {
+  // 2026-12-26 02:30 Asia/Bangkok == 2026-12-25T19:30:00Z
+  assert.equal(computeOffshoreReportDate('2026-12-25T19:30:00.000Z', 'Night'), '2026-12-25');
+  // 2026-12-26 20:00 Asia/Bangkok == 2026-12-26T13:00:00Z
+  assert.equal(computeOffshoreReportDate('2026-12-26T13:00:00.000Z', 'Night'), '2026-12-26');
+  // Day shift 2026-12-26 09:00 Asia/Bangkok == 2026-12-26T02:00:00Z
+  assert.equal(computeOffshoreReportDate('2026-12-26T02:00:00.000Z', 'Day'), '2026-12-26');
+});
+
+test('T04 Report Approval Hash is deterministic and invalidates on any recipient, attachment, or content change', () => {
+  const base = {
+    cadence: 'Daily',
+    period_label: '26 Dec 2026',
+    included_soc_ids: ['SOC-2612-0001', 'SOC-2612-0002'],
+    recipient_list: ['oim@example.com', 'sshe@example.com'],
+    summary_note: 'Daily handover summary',
+    include_pdf_attachment: true,
+  };
+
+  const hash1 = computeReportApprovalHash(base);
+  const hashSameOrderDiff = computeReportApprovalHash({
+    ...base,
+    included_soc_ids: ['SOC-2612-0002', 'SOC-2612-0001'],
+    recipient_list: ['sshe@example.com', 'oim@example.com'],
+  });
+  const hashChangedRecipient = computeReportApprovalHash({
+    ...base,
+    recipient_list: [...base.recipient_list, 'extra@example.com'],
+  });
+  const hashChangedPdf = computeReportApprovalHash({
+    ...base,
+    include_pdf_attachment: false,
+  });
+  const hashChangedNote = computeReportApprovalHash({
+    ...base,
+    summary_note: 'Daily handover summary (edited)',
+  });
+
+  assert.equal(hash1, hashSameOrderDiff);
+  assert.notEqual(hash1, hashChangedRecipient);
+  assert.notEqual(hash1, hashChangedPdf);
+  assert.notEqual(hash1, hashChangedNote);
+});

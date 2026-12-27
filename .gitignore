@@ -21,4 +21,5 @@ coverage/
 
 # Internal blueprints & confidential documents (excluded from repository)
 public/assets/aistudio/
+docs/internal/
 *.pdf

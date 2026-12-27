@@ -16,12 +16,50 @@ const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const API_ACCESS_PASSCODE = (process.env.API_ACCESS_PASSCODE || '').trim();
 const AI_RATE_LIMIT_MAX = Math.max(1, Number(process.env.AI_RATE_LIMIT_MAX || 30));
 const AI_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60_000));
+const AI_TIMEOUT_MS = Math.max(5000, Number(process.env.AI_TIMEOUT_MS || 25_000));
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGIN || '')
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 );
+
+class AiTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`บริการ AI ใช้เวลาตอบสนองเกินกำหนด (${Math.round(ms / 1000)} วินาที) กรุณาลองใหม่หรือส่งคิวคนช่วยอ่าน`);
+    this.name = 'AiTimeoutError';
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new AiTimeoutError(ms)), ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function logApiEvent(event: {
+  event: string;
+  status: number;
+  duration_ms: number;
+  model?: string;
+  cost_thb?: number;
+  error_code?: string;
+}): void {
+  // Structured non-PII log (Blueprint Page 5: never log observation text, images, or secrets)
+  console.log(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      service: 'smart-soc-platform',
+      ...event,
+    })
+  );
+}
 
 const ALLOWED_OCR_MIME_TYPES = new Set([
   'image/jpeg',
@@ -96,8 +134,22 @@ function estimateCostThb(inputChars: number, outputChars: number, hasImage: bool
 
 async function createServer() {
   const app = express();
+  const isProd = process.env.NODE_ENV === 'production';
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '12mb' }));
+
+  // Baseline HTTP security headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   // CORS support for split Vercel (Frontend) + Railway (Backend) deployments
   app.use('/api', (req, res, next) => {
@@ -214,7 +266,8 @@ async function createServer() {
               data: base64Data,
             };
 
-      const interaction = await ai.interactions.create({
+      const interaction = await withTimeout(
+        ai.interactions.create({
         model: MODEL_NAME,
         system_instruction: systemInstruction,
         input: [
@@ -267,16 +320,20 @@ async function createServer() {
           },
         },
         store: false,
-      });
+      }),
+        AI_TIMEOUT_MS
+      );
 
       const rawOutput = interaction.output_text?.trim();
       if (!rawOutput) {
+        logApiEvent({ event: 'ocr_run', status: 502, duration_ms: Date.now() - startedAt, model: MODEL_NAME, error_code: 'EMPTY_OUTPUT' });
         return res.status(502).json({ error: 'AI ไม่ส่งผลลัพธ์กลับ กรุณาแก้ไขด้วยตนเองหรือส่งคิวคนช่วยอ่าน' });
       }
 
       const parsed = JSON.parse(rawOutput);
       const durationMs = Date.now() - startedAt;
       const costThb = estimateCostThb(prompt.length + glossaryText.length, rawOutput.length, true);
+      logApiEvent({ event: 'ocr_run', status: 200, duration_ms: durationMs, model: MODEL_NAME, cost_thb: costThb });
 
       return res.json({
         ...parsed,
@@ -286,8 +343,17 @@ async function createServer() {
       });
     } catch (err) {
       const durationMs = Date.now() - startedAt;
+      const isTimeout = err instanceof AiTimeoutError;
+      const status = isTimeout ? 504 : 500;
       const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการเรียก AI OCR';
-      return res.status(500).json({
+      logApiEvent({
+        event: 'ocr_run',
+        status,
+        duration_ms: durationMs,
+        model: MODEL_NAME,
+        error_code: isTimeout ? 'AI_TIMEOUT' : 'AI_OCR_ERROR',
+      });
+      return res.status(status).json({
         error: message,
         duration_ms: durationMs,
         fallback_hint: 'คงต้นฉบับไว้ให้ผู้เขียนแก้หรือส่งคิวคนช่วยอ่าน (ห้ามเดาคำที่หาย)',
@@ -343,7 +409,8 @@ async function createServer() {
         `Immediate Action: ${immediate_action || '(None provided)'}`,
       ].join('\n');
 
-      const interaction = await ai.interactions.create({
+      const interaction = await withTimeout(
+        ai.interactions.create({
         model: MODEL_NAME,
         system_instruction: systemInstruction,
         input: inputText,
@@ -397,16 +464,20 @@ async function createServer() {
           },
         },
         store: false,
-      });
+      }),
+        AI_TIMEOUT_MS
+      );
 
       const rawOutput = interaction.output_text?.trim();
       if (!rawOutput) {
+        logApiEvent({ event: 'translate_run', status: 502, duration_ms: Date.now() - startedAt, model: MODEL_NAME, error_code: 'EMPTY_OUTPUT' });
         return res.status(502).json({ error: 'AI ไม่สามารถสร้างฉบับแปลได้ กรุณาแปลและตรวจทานด้วยตนเอง' });
       }
 
       const parsed = JSON.parse(rawOutput);
       const durationMs = Date.now() - startedAt;
       const costThb = estimateCostThb(inputText.length + glossaryText.length, rawOutput.length, false);
+      logApiEvent({ event: 'translate_run', status: 200, duration_ms: durationMs, model: MODEL_NAME, cost_thb: costThb });
 
       return res.json({
         ...parsed,
@@ -416,8 +487,17 @@ async function createServer() {
       });
     } catch (err) {
       const durationMs = Date.now() - startedAt;
+      const isTimeout = err instanceof AiTimeoutError;
+      const status = isTimeout ? 504 : 500;
       const message = err instanceof Error ? err.message : 'เกิดข้อผิดพลาดในการแปลภาษาด้วย AI';
-      return res.status(500).json({
+      logApiEvent({
+        event: 'translate_run',
+        status,
+        duration_ms: durationMs,
+        model: MODEL_NAME,
+        error_code: isTimeout ? 'AI_TIMEOUT' : 'AI_TRANSLATE_ERROR',
+      });
+      return res.status(status).json({
         error: message,
         duration_ms: durationMs,
       });
@@ -425,7 +505,6 @@ async function createServer() {
   });
 
   // Mount Vite middleware in development, or serve dist/ in production
-  const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

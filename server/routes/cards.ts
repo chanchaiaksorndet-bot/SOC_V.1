@@ -9,6 +9,7 @@ import {
 } from '../../src/lib/cer.ts';
 import { getDb, requireDatabase } from '../db/client.ts';
 import { actionItems, socCards, socFiles, socRevisions, systemEvents } from '../db/schema.ts';
+import { realtimeBus } from '../lib/eventBus.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { assertCardAccess, canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
@@ -322,6 +323,7 @@ export function createCardsRouter(): Router {
       soc_id: socId,
       duration_ms: Date.now() - startedAt,
     }).catch(() => undefined);
+    realtimeBus.publish({ topic: 'soc', action: 'created', id: socId, siteId });
 
     const queuedJobId = ocrJobResult?.job.jobId;
     return res.status(queuedJobId ? 202 : 201).json({
@@ -552,6 +554,7 @@ export function createCardsRouter(): Router {
       syncJobId = job.jobId;
     }
 
+    realtimeBus.publish({ topic: 'soc', action: 'updated', id: card.socId, siteId: card.siteId });
     return res.json({
       card: mapCardToDto(result.row, result.history, actor),
       sync_job_id: syncJobId,

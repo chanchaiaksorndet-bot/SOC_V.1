@@ -1085,27 +1085,40 @@ export default function RealtimeOpsDashboard({
               )}
             </div>
 
-            {/* Severity Slicer */}
-            <div className="flex items-center gap-1 text-xs">
+            {/* Severity Slicer Dropdown */}
+            <div className="flex items-center gap-1.5 text-xs">
               <Filter className="w-3.5 h-3.5 text-[#0F2942]" />
-              <span className="font-semibold text-slate-700 mr-1">{L.severitySlicer}:</span>
-              {([null, 'Critical', 'High', 'Medium', 'Low'] as const).map((sev) => {
-                const active = filters.severity === sev;
-                return (
-                  <button
-                    key={sev || 'ALL'}
-                    type="button"
-                    onClick={() => setFilters((f) => ({ ...f, severity: active ? null : sev }))}
-                    className={`px-2 py-1 rounded text-[11px] font-semibold border transition-colors ${
-                      active
-                        ? 'bg-[#0F2942] text-white border-[#0F2942]'
-                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    {sev || L.allSeverities}
-                  </button>
-                );
-              })}
+              <label htmlFor="severity-slicer-select" className="font-semibold text-slate-700">
+                {L.severitySlicer}:
+              </label>
+              <select
+                id="severity-slicer-select"
+                value={filters.severity || ''}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, severity: e.target.value ? e.target.value : null }))
+                }
+                className={`rounded-md border px-2.5 py-1 text-xs font-semibold focus:border-[#0F2942] focus:outline-none cursor-pointer transition-colors ${
+                  filters.severity
+                    ? badgeClass(filters.severity)
+                    : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400'
+                }`}
+              >
+                <option value="" className="bg-white text-slate-900">
+                  {L.allSeverities}
+                </option>
+                <option value="Critical" className="bg-white text-red-800">
+                  Critical
+                </option>
+                <option value="High" className="bg-white text-amber-800">
+                  High
+                </option>
+                <option value="Medium" className="bg-white text-sky-900">
+                  Medium
+                </option>
+                <option value="Low" className="bg-white text-emerald-800">
+                  Low
+                </option>
+              </select>
             </div>
           </div>
 

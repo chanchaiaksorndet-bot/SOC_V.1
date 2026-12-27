@@ -228,26 +228,19 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Shift Filter */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            {(
-              [
-                { id: 'ALL', label: t.pages.dashboard.shiftAll },
-                { id: 'Day', label: t.pages.dashboard.shiftDay },
-                { id: 'Night', label: t.pages.dashboard.shiftNight },
-              ] as const
-            ).map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => setShiftFilter(s.id)}
-                className={`px-2.5 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                  shiftFilter === s.id ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {s.label}
-              </button>
-            ))}
+          {/* Shift Filter Dropdown */}
+          <div className="inline-flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-[#0F2942] shrink-0" />
+            <select
+              aria-label="Shift Filter"
+              value={shiftFilter}
+              onChange={(e) => setShiftFilter(e.target.value as 'ALL' | 'Day' | 'Night')}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">{t.pages.dashboard.shiftAll}</option>
+              <option value="Day">{t.pages.dashboard.shiftDay}</option>
+              <option value="Night">{t.pages.dashboard.shiftNight}</option>
+            </select>
           </div>
 
           {/* Triple Dashboard Tab */}

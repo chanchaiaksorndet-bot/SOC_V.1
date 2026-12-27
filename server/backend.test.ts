@@ -20,6 +20,7 @@ test('T04 RBAC: IT Settings Admin is blocked from reading any SOC card (Separati
     name: 'IT Admin',
     role: 'it_settings',
     siteId: 'RIG-ALPHA',
+    authenticated: true,
   };
   const decision = assertCardAccess(itAdmin, rigAlphaCard);
   assert.equal(decision.allowed, false);
@@ -33,6 +34,7 @@ test('T04 RBAC/IDOR: Crew can read own card only, and cannot access other crew o
     name: 'Crew Alpha',
     role: 'crew',
     siteId: 'RIG-ALPHA',
+    authenticated: true,
   };
   assert.equal(assertCardAccess(crewA, rigAlphaCard).allowed, true);
   assert.equal(assertCardAccess(crewA, { siteId: 'RIG-ALPHA', authorId: 'usr-crew-02' }).allowed, false);
@@ -45,6 +47,7 @@ test('T04 RBAC: SSHE Reviewer is scoped strictly to assigned site', () => {
     name: 'SSHE Officer',
     role: 'sshe_reviewer',
     siteId: 'RIG-ALPHA',
+    authenticated: true,
   };
   assert.equal(assertCardAccess(reviewer, rigAlphaCard).allowed, true);
   assert.equal(assertCardAccess(reviewer, rigBravoCard).allowed, false);
@@ -59,6 +62,7 @@ test('Executive role redacts reporter identity and raw file_id in card DTO', () 
     name: 'OIM',
     role: 'executive',
     siteId: 'ALL',
+    authenticated: true,
   };
   const now = new Date('2026-12-27T04:00:00.000Z');
   const mockRow: DbSocCard = {

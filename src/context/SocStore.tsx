@@ -27,7 +27,7 @@ import {
   buildInitialCards,
   buildInitialReports,
 } from '../data/seedData';
-import { apiUrl, fetchApiHealth, getApiHeaders } from '../lib/api';
+import { apiUrl, fetchApiHealth, getApiHeaders, setStoredAuthToken } from '../lib/api';
 import {
   computeOffshoreReportDate,
   computeReportApprovalHash,
@@ -87,6 +87,10 @@ interface SocContextValue {
   isSheetsDownSimulated: boolean;
   setIsSheetsDownSimulated: (v: boolean) => void;
   storageMode: 'postgres' | 'memory';
+  storageBackend: 's3' | 'local_private';
+  isAuthenticatedSession: boolean;
+  loginWithPassword: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  logoutSession: () => Promise<void>;
   refreshFromServer: () => Promise<void>;
 
   cards: SOCCard[];
@@ -164,6 +168,8 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
   const [isSheetsDownSimulated, setIsSheetsDownSimulated] = useState(false);
   const [storageMode, setStorageMode] = useState<'postgres' | 'memory'>('memory');
+  const [storageBackend, setStorageBackend] = useState<'s3' | 'local_private'>('local_private');
+  const [isAuthenticatedSession, setIsAuthenticatedSession] = useState(false);
 
   const [cards, setCards] = useState<SOCCard[]>(() => buildInitialCards());
   const [drafts, setDrafts] = useState<OfflineDraft[]>(() => {
@@ -190,12 +196,38 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
 
   const refreshFromServer = async () => {
     const health = await fetchApiHealth();
+    if (health?.storage?.backend) {
+      setStorageBackend(health.storage.backend);
+    }
     if (!health?.database?.connected) {
       setStorageMode('memory');
       return;
     }
     try {
-      const res = await fetch(apiUrl('/api/bootstrap'), { headers: actorHeaders });
+      // Check existing HttpOnly cookie / JWT session first
+      const meRes = await fetch(apiUrl('/api/auth/me'), {
+        headers: getApiHeaders(),
+        credentials: 'include',
+      });
+      let effectiveHeaders = actorHeaders;
+      if (meRes.ok) {
+        const meData = await meRes.json();
+        if (meData.authenticated && meData.user) {
+          setIsAuthenticatedSession(true);
+          setActiveUser(meData.user as DemoUser);
+          effectiveHeaders = getApiHeaders({
+            id: meData.user.id,
+            name: meData.user.name,
+            role: meData.user.role,
+            siteId: meData.user.siteId,
+          });
+        }
+      }
+
+      const res = await fetch(apiUrl('/api/bootstrap'), {
+        headers: effectiveHeaders,
+        credentials: 'include',
+      });
       if (!res.ok) return;
       const data = await res.json();
       setStorageMode('postgres');
@@ -209,6 +241,42 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Keep local state if network hiccups
     }
+  };
+
+  const loginWithPassword: SocContextValue['loginWithPassword'] = async (email, password) => {
+    try {
+      const res = await fetch(apiUrl('/api/auth/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.user) {
+        return { ok: false, error: data.error || 'เข้าสู่ระบบไม่สำเร็จ' };
+      }
+      if (data.token) setStoredAuthToken(data.token);
+      setIsAuthenticatedSession(true);
+      setActiveUser(data.user as DemoUser);
+      await refreshFromServer();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้' };
+    }
+  };
+
+  const logoutSession: SocContextValue['logoutSession'] = async () => {
+    try {
+      await fetch(apiUrl('/api/auth/logout'), {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {
+      // ignore network error on logout
+    }
+    setStoredAuthToken('');
+    setIsAuthenticatedSession(false);
+    setActiveUser(DEMO_USERS[1]);
   };
 
   useEffect(() => {
@@ -393,12 +461,34 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // If connected to PostgreSQL backend, persist directly via POST /api/cards (DB-level T03 Idempotency)
+    // If connected to PostgreSQL backend, upload photo to Private Object Storage first, then persist via POST /api/cards
     if (storageMode === 'postgres') {
       try {
+        let uploadedFileId: string | undefined;
+        let signedPreviewUrl: string | undefined = payload.image_data_url;
+
+        if (payload.image_data_url) {
+          const uploadRes = await fetch(apiUrl('/api/files/upload'), {
+            method: 'POST',
+            headers: actorHeaders,
+            credentials: 'include',
+            body: JSON.stringify({ data_url: payload.image_data_url }),
+          });
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            uploadedFileId = uploadData.file_id;
+            if (uploadData.signed_url) {
+              signedPreviewUrl = uploadData.signed_url.startsWith('http')
+                ? uploadData.signed_url
+                : apiUrl(uploadData.signed_url);
+            }
+          }
+        }
+
         const apiRes = await fetch(apiUrl('/api/cards'), {
           method: 'POST',
           headers: actorHeaders,
+          credentials: 'include',
           body: JSON.stringify({
             client_id: payload.client_id,
             location_id: payload.location_id,
@@ -408,7 +498,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
             observed_at: payload.observed_at || nowIso,
             raw_text: rawText,
             immediate_action: immediateAction,
-            file_id: payload.image_data_url ? `FILE-${payload.client_id.slice(0, 8)}` : undefined,
+            file_id: uploadedFileId,
             file_count: payload.file_count,
             model_version: modelVersion,
             illegible_flag: illegibleFlag,
@@ -419,7 +509,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
         if (apiRes.ok && apiData.card) {
           const savedCard: SOCCard = {
             ...apiData.card,
-            image_data_url: payload.image_data_url,
+            image_data_url: signedPreviewUrl,
           };
           setCards((prev) => {
             const exists = prev.some((c) => c.soc_id === savedCard.soc_id);
@@ -1242,6 +1332,10 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       isSheetsDownSimulated,
       setIsSheetsDownSimulated,
       storageMode,
+      storageBackend,
+      isAuthenticatedSession,
+      loginWithPassword,
+      logoutSession,
       refreshFromServer,
       cards,
       drafts,
@@ -1286,6 +1380,8 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       isOfflineSimulated,
       isSheetsDownSimulated,
       storageMode,
+      storageBackend,
+      isAuthenticatedSession,
       cards,
       drafts,
       actions,

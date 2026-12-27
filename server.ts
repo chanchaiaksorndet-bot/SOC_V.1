@@ -6,7 +6,12 @@ import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { checkDbHealth } from './server/db/client.ts';
 import { ensureDatabaseReady } from './server/db/migrate.ts';
+import { isAuthRequired, isJwtSecretConfigured } from './server/lib/auth.ts';
+import { getStorageBackendName } from './server/lib/storage.ts';
+import { requireAuthenticatedIfEnabled } from './server/middleware/actor.ts';
+import { createAuthRouter } from './server/routes/auth.ts';
 import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
+import { createFilesRouter } from './server/routes/files.ts';
 import { createMetaRouter } from './server/routes/meta.ts';
 import { createReportsRouter } from './server/routes/reports.ts';
 
@@ -167,11 +172,12 @@ async function createServer() {
     const origin = (req.headers.origin || '').replace(/\/+$/, '');
     if (origin && ALLOWED_ORIGINS.has(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, X-API-Passcode, X-Actor-Id, X-Actor-Name, X-Actor-Role, X-Actor-Site'
+        'Content-Type, Authorization, X-API-Passcode, X-Actor-Id, X-Actor-Name, X-Actor-Role, X-Actor-Site'
       );
       res.setHeader('Access-Control-Max-Age', '600');
     }
@@ -216,6 +222,13 @@ async function createServer() {
       model: MODEL_NAME,
       ai_configured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
       passcode_required: Boolean(API_ACCESS_PASSCODE),
+      auth: {
+        required: isAuthRequired(),
+        jwt_secret_configured: isJwtSecretConfigured(),
+      },
+      storage: {
+        backend: getStorageBackendName(),
+      },
       database,
       cors_origins_count: ALLOWED_ORIGINS.size,
       rate_limit: { max: AI_RATE_LIMIT_MAX, window_ms: AI_RATE_LIMIT_WINDOW_MS },
@@ -223,11 +236,15 @@ async function createServer() {
     });
   });
 
-  // Mount Backend Phase 1 Core REST APIs (PostgreSQL + Drizzle ORM)
-  app.use('/api/cards', createCardsRouter());
-  app.use('/api/actions', createActionsRouter());
-  app.use('/api/reports', createReportsRouter());
-  app.use('/api', createMetaRouter());
+  // Mount Backend Phase 2 Auth & Private File Storage APIs
+  app.use('/api/auth', createAuthRouter());
+  app.use('/api/files', createFilesRouter());
+
+  // Mount Backend Phase 1 Core REST APIs (enforces JWT auth when AUTH_REQUIRED=true)
+  app.use('/api/cards', requireAuthenticatedIfEnabled, createCardsRouter());
+  app.use('/api/actions', requireAuthenticatedIfEnabled, createActionsRouter());
+  app.use('/api/reports', requireAuthenticatedIfEnabled, createReportsRouter());
+  app.use('/api', requireAuthenticatedIfEnabled, createMetaRouter());
 
   // POST /api/ai/ocr — Multimodal OCR for Photo / Scan / On-screen Handwriting
   app.post('/api/ai/ocr', async (req, res) => {

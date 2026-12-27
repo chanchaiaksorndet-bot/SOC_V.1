@@ -202,6 +202,45 @@ export const systemEvents = pgTable(
   (table) => [index('idx_system_events_time').on(table.eventTime)]
 );
 
+// 9. Individual User Accounts & Auth (Backend Phase 2)
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    role: text('role').notNull(), // 'crew' | 'sshe_reviewer' | 'sshe_admin' | 'executive' | 'it_settings'
+    siteId: text('site_id').notNull(), // 'RIG-ALPHA' | 'RIG-BRAVO' | 'ALL'
+    shift: text('shift').notNull().default('Day'), // 'Day' | 'Night'
+    passwordHash: text('password_hash').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex('uq_users_email').on(table.email)]
+);
+
+// 10. Private Object Storage Registry (Backend Phase 2 — Blueprint Page 4 & 5)
+export const socFiles = pgTable(
+  'soc_files',
+  {
+    fileId: text('file_id').primaryKey(),
+    socId: text('soc_id').references(() => socCards.socId, { onDelete: 'set null' }),
+    siteId: text('site_id').notNull(),
+    uploaderId: text('uploader_id').notNull(),
+    mimeType: text('mime_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    storageBackend: text('storage_backend').notNull(), // 's3' | 'local_private'
+    storageKey: text('storage_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_soc_files_site').on(table.siteId),
+    index('idx_soc_files_soc_id').on(table.socId),
+  ]
+);
+
 export type DbLocation = typeof locations.$inferSelect;
 export type DbGlossaryTerm = typeof glossaryTerms.$inferSelect;
 export type DbRecipient = typeof recipients.$inferSelect;
@@ -210,3 +249,5 @@ export type DbSocRevision = typeof socRevisions.$inferSelect;
 export type DbActionItem = typeof actionItems.$inferSelect;
 export type DbReportPackage = typeof reportPackages.$inferSelect;
 export type DbSystemEvent = typeof systemEvents.$inferSelect;
+export type DbUser = typeof users.$inferSelect;
+export type DbSocFile = typeof socFiles.$inferSelect;

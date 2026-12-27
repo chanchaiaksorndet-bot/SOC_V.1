@@ -8,6 +8,8 @@ import {
   FileSpreadsheet,
   History,
   KeyRound,
+  LogIn,
+  LogOut,
   Menu,
   Plus,
   Settings,
@@ -65,6 +67,10 @@ function WorkspaceShell() {
     isOfflineSimulated,
     setIsOfflineSimulated,
     storageMode,
+    storageBackend,
+    isAuthenticatedSession,
+    loginWithPassword,
+    logoutSession,
     cards,
     drafts,
     canAccessCard,
@@ -73,6 +79,25 @@ function WorkspaceShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [passcodeRequired, setPasscodeRequired] = useState(false);
   const [apiPasscode, setApiPasscode] = useState(() => getStoredPasscode());
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('napawan@rig-alpha.offshore.local');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginBusy(true);
+    setLoginError('');
+    const res = await loginWithPassword(loginEmail, loginPassword);
+    setLoginBusy(false);
+    if (!res.ok) {
+      setLoginError(res.error || 'เข้าสู่ระบบไม่สำเร็จ');
+      return;
+    }
+    setLoginPassword('');
+    setShowLoginModal(false);
+  };
 
   useEffect(() => {
     let active = true;
@@ -168,33 +193,62 @@ function WorkspaceShell() {
         <div className="flex items-center justify-between text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-slate-400">
             <Database className="w-3.5 h-3.5" />
-            ฐานข้อมูล
+            ฐานข้อมูล / ไฟล์
           </span>
           <span
             className={`font-mono font-medium ${
               storageMode === 'postgres' ? 'text-emerald-300' : 'text-slate-400'
             }`}
           >
-            {storageMode === 'postgres' ? 'PostgreSQL' : 'Demo Memory'}
+            {storageMode === 'postgres'
+              ? `PG · ${storageBackend === 's3' ? 'S3' : 'Priv'}`
+              : 'Demo Memory'}
           </span>
         </div>
-        <div>
-          <label htmlFor="role-switcher" className="block text-[11px] text-slate-400 mb-1">
-            สลับบทบาททดสอบ (RBAC / T04)
-          </label>
-          <select
-            id="role-switcher"
-            value={activeUser.id}
-            onChange={(e) => setActiveUserById(e.target.value)}
-            className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
-          >
-            {DEMO_USERS.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.roleLabelTh} ({u.siteLabel})
-              </option>
-            ))}
-          </select>
-        </div>
+        {storageMode === 'postgres' && (
+          isAuthenticatedSession ? (
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] text-emerald-200">
+              <span className="truncate">JWT: {activeUser.name}</span>
+              <button
+                type="button"
+                onClick={() => void logoutSession()}
+                className="inline-flex items-center gap-1 text-emerald-100 hover:text-white shrink-0"
+                title="ออกจากระบบ"
+              >
+                <LogOut className="w-3 h-3" />
+                ออก
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowLoginModal(true)}
+              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#D95D18]/20 border border-[#D95D18]/50 text-amber-200 hover:bg-[#D95D18]/30 text-xs font-medium"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              เข้าสู่ระบบ (JWT Auth)
+            </button>
+          )
+        )}
+        {!isAuthenticatedSession && (
+          <div>
+            <label htmlFor="role-switcher" className="block text-[11px] text-slate-400 mb-1">
+              สลับบทบาททดสอบ (RBAC / T04)
+            </label>
+            <select
+              id="role-switcher"
+              value={activeUser.id}
+              onChange={(e) => setActiveUserById(e.target.value)}
+              className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+            >
+              {DEMO_USERS.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.roleLabelTh} ({u.siteLabel})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <button
           type="button"
@@ -301,6 +355,72 @@ function WorkspaceShell() {
           {route === '/dashboard' && <DashboardPage />}
         </main>
       </div>
+
+      {/* Real JWT Authentication Modal */}
+      {showLoginModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">เข้าสู่ระบบบัญชีองค์กร (JWT Auth)</h2>
+              <button
+                type="button"
+                onClick={() => setShowLoginModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+                aria-label="ปิดหน้าต่าง"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              ระบบตรวจสอบรหัสผ่านด้วย <span className="font-mono">scrypt</span> และออก Session แบบ HttpOnly JWT Cookie เพื่อบังคับสิทธิ์ RBAC และขอบเขตแท่นที่ฝั่งเซิร์ฟเวอร์
+            </p>
+            <form onSubmit={handleLoginSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">อีเมลบัญชี</label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน</label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="กรอกรหัสผ่าน"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                />
+              </div>
+              {loginError && (
+                <div className="rounded bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-800">
+                  {loginError}
+                </div>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowLoginModal(false)}
+                  className="px-3.5 py-2 rounded-md border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  disabled={loginBusy}
+                  className="px-4 py-2 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
+                >
+                  {loginBusy ? 'กำลังตรวจสอบ...' : 'เข้าสู่ระบบ'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

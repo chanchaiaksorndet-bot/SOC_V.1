@@ -8,7 +8,7 @@ import {
   hasNegationMismatch,
 } from '../../src/lib/cer.ts';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { actionItems, socCards, socRevisions } from '../db/schema.ts';
+import { actionItems, socCards, socFiles, socRevisions } from '../db/schema.ts';
 import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { assertCardAccess, canReviewCards, resolveActor } from '../middleware/actor.ts';
 
@@ -268,6 +268,13 @@ export function createCardsRouter(): Router {
           timestamp: now,
         })
         .returning();
+
+      if (body.file_id) {
+        await tx
+          .update(socFiles)
+          .set({ socId })
+          .where(eq(socFiles.fileId, body.file_id));
+      }
 
       return { card: inserted, history: [rev] };
     });

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { sql } from 'drizzle-orm';
 import {
+  DEMO_USERS,
   INITIAL_ACTIONS,
   INITIAL_EVENTS,
   INITIAL_GLOSSARY,
@@ -11,6 +12,7 @@ import {
   buildInitialCards,
   buildInitialReports,
 } from '../../src/data/seedData.ts';
+import { hashPassword } from '../lib/auth.ts';
 import { getDb, isDatabaseConfigured } from './client.ts';
 import {
   actionItems,
@@ -21,7 +23,43 @@ import {
   socCards,
   socRevisions,
   systemEvents,
+  users,
 } from './schema.ts';
+
+const PILOT_USER_EMAILS: Record<string, string> = {
+  'usr-crew-01': 'somchai@rig-alpha.offshore.local',
+  'usr-sshe-01': 'napawan@rig-alpha.offshore.local',
+  'usr-admin-01': 'wichai@rig-alpha.offshore.local',
+  'usr-exec-01': 'piyapong@offshore.local',
+  'usr-it-01': 'kittiphop@rig-alpha.offshore.local',
+  'usr-crew-bravo': 'ahmad@rig-bravo.offshore.local',
+};
+
+export async function ensurePilotUsersSeeded(): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  const db = getDb();
+  const existingUsers = await db.select({ count: sql<number>`count(*)::int` }).from(users);
+  if ((existingUsers[0]?.count ?? 0) > 0) return;
+
+  const defaultPass = (process.env.DEMO_DEFAULT_PASSWORD || 'SmartSoc#2026').trim();
+  const pwHash = hashPassword(defaultPass);
+
+  await db
+    .insert(users)
+    .values(
+      DEMO_USERS.map((u) => ({
+        id: u.id,
+        email: PILOT_USER_EMAILS[u.id] || `${u.id}@offshore.local`,
+        name: u.name,
+        role: u.role,
+        siteId: u.siteId,
+        shift: u.shift,
+        passwordHash: pwHash,
+        isActive: true,
+      }))
+    )
+    .onConflictDoNothing();
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +74,9 @@ export async function ensureDatabaseReady(): Promise<void> {
   const db = getDb();
   const migrationsFolder = path.resolve(__dirname, 'migrations');
   await migrate(db, { migrationsFolder });
+
+  // Always ensure pilot user accounts exist on a newly migrated DB
+  await ensurePilotUsersSeeded();
 
   // Seed pilot dataset automatically only on a fresh empty database
   const existingLocs = await db

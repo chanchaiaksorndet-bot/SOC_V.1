@@ -1,4 +1,5 @@
 const PASSCODE_STORAGE_KEY = 'smart_soc_api_passcode_v1';
+const AUTH_TOKEN_STORAGE_KEY = 'smart_soc_jwt_token_v1';
 
 /**
  * Base URL for API calls.
@@ -41,10 +42,35 @@ export interface ActorHeaderInfo {
   siteId: string;
 }
 
+export function getStoredAuthToken(): string {
+  try {
+    return sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredAuthToken(token: string): void {
+  try {
+    const trimmed = token.trim();
+    if (trimmed) {
+      sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, trimmed);
+    } else {
+      sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function getApiHeaders(actor?: ActorHeaderInfo): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
+  const token = getStoredAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
   const passcode = getStoredPasscode();
   if (passcode) {
     headers['X-API-Passcode'] = passcode;
@@ -63,6 +89,13 @@ export interface ApiHealthInfo {
   model?: string;
   ai_configured?: boolean;
   passcode_required?: boolean;
+  auth?: {
+    required: boolean;
+    jwt_secret_configured: boolean;
+  };
+  storage?: {
+    backend: 's3' | 'local_private';
+  };
   database?: {
     configured: boolean;
     connected: boolean;

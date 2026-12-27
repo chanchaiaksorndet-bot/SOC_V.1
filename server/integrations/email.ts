@@ -241,6 +241,7 @@ export function renderReportHtml(
       <div style="margin-top:24px;padding-top:14px;border-top:1px solid #E2E8F0;font-size:11px;color:#64748B;">
         <div><strong><span data-i18n="approvalGate">${escapeHtml(L.approvalGate)}</span>:</strong> ${report.approvedBy ? escapeHtml(report.approvedBy) : `<span data-i18n="pendingApproval">${escapeHtml(L.pendingApproval)}</span>`} ${report.approvedAt ? `(${report.approvedAt.toISOString()})` : ''}</div>
         <div style="font-family:monospace;margin-top:4px;"><span data-i18n="fingerprint">${escapeHtml(L.fingerprint)}</span>: ${escapeHtml(report.approvalHash || 'UNAPPROVED')} · <span data-i18n="recipients">${escapeHtml(L.recipients)}</span>: ${report.recipientList.length}</div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px solid #F1F5F9;text-align:right;color:#475569;font-weight:600;">2026 © CHANCHAI AKSORNDET. All Rights Reserved.</div>
       </div>
     </div>
   </div>

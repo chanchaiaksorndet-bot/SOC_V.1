@@ -80,6 +80,7 @@ function WorkspaceShell() {
   const [loginPassword, setLoginPassword] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [policyModal, setPolicyModal] = useState<'privacy' | 'cookies' | null>(null);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -382,7 +383,76 @@ function WorkspaceShell() {
             {route === '/dashboard' && <DashboardPage />}
           </Suspense>
         </main>
+
+        {/* Corporate Ownership & Policy Footer */}
+        <footer className="bg-[#0C1D30] text-slate-300 px-4 sm:px-6 lg:px-8 py-4 mt-8 border-t border-white/10">
+          <div className="max-w-[1320px] mx-auto border-t border-white/15 pt-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <Shield className="w-3.5 h-3.5 text-[#D95D18]" />
+                SMART SOC · MM-434
+              </span>
+              <button
+                type="button"
+                onClick={() => setPolicyModal('privacy')}
+                className="text-slate-300 hover:text-white transition-colors"
+              >
+                Privacy Policy
+              </button>
+              <button
+                type="button"
+                onClick={() => setPolicyModal('cookies')}
+                className="text-slate-300 hover:text-white transition-colors"
+              >
+                Cookies Policy
+              </button>
+            </div>
+            <div className="text-slate-200 font-medium tracking-wide text-center sm:text-right">
+              2026 © CHANCHAI AKSORNDET. All Rights Reserved.
+            </div>
+          </div>
+        </footer>
       </div>
+
+      {/* Privacy / Cookies Policy Modal */}
+      {policyModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl p-6 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">
+                {policyModal === 'privacy' ? 'Privacy Policy — Offshore SSHE Data' : 'Cookies Policy — Session & Offline Storage'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setPolicyModal(null)}
+                className="p-1 text-slate-400 hover:text-slate-700"
+                aria-label={t.common.close}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {policyModal === 'privacy' ? (
+              <p className="text-xs text-slate-600 leading-relaxed">
+                SMART SOC Card enforces role-based access control (RBAC) and site-scoped privacy. Reporter identities and raw uploaded card photos are stored privately and redacted by default on executive dashboards, and no observation text or secrets are logged to system telemetry.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-600 leading-relaxed">
+                This platform uses strictly necessary HttpOnly JWT session cookies for authentication and local browser storage (IndexedDB / localStorage) exclusively for offline SOC draft resilience and UI language preference (TH / EN / JA). No third-party advertising trackers are used.
+              </p>
+            )}
+            <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100">
+              <span>2026 © CHANCHAI AKSORNDET. All Rights Reserved.</span>
+              <button
+                type="button"
+                onClick={() => setPolicyModal(null)}
+                className="px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858]"
+              >
+                {t.common.close}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Real JWT Authentication Modal */}
       {showLoginModal && (

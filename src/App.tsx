@@ -124,20 +124,30 @@ function WorkspaceShell() {
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-[#0C1D30] text-slate-200">
-      {/* Brand Wordmark */}
-      <div className="h-14 px-5 flex items-center justify-between border-b border-white/10 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Shield className="w-5 h-5 text-[#D95D18] shrink-0" />
-          <span className="font-bold text-base tracking-tight text-white whitespace-nowrap">SMART SOC</span>
+      {/* Brand Wordmark + MMSVS Logo */}
+      <div className="px-4 py-3.5 border-b border-white/10 shrink-0 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="bg-white rounded-md px-2.5 py-1.5 shadow-xs inline-flex items-center max-w-[188px]">
+            <img
+              src="/mmsvs-logo.png"
+              alt="MMSVS — An Uzma Company"
+              className="h-6 w-auto object-contain"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-1 text-slate-400 hover:text-white shrink-0"
+            aria-label={t.common.closeMenu}
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1 text-slate-400 hover:text-white"
-          aria-label={t.common.closeMenu}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 min-w-0 px-0.5">
+          <Shield className="w-4 h-4 text-[#D95D18] shrink-0" />
+          <span className="font-bold text-sm tracking-tight text-white whitespace-nowrap">SMART SOC</span>
+          <span className="text-[10px] font-mono text-amber-300/90 px-1.5 py-0.5 rounded bg-white/8">MM-434</span>
+        </div>
       </div>
 
       {/* Navigation Groups */}
@@ -388,7 +398,10 @@ function WorkspaceShell() {
         <footer className="bg-[#0C1D30] text-slate-300 px-4 sm:px-6 lg:px-8 py-4 mt-8 border-t border-white/10">
           <div className="max-w-[1320px] mx-auto border-t border-white/15 pt-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-4">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+              <span className="inline-flex items-center gap-2 font-semibold text-white">
+                <span className="bg-white rounded px-1.5 py-0.5 inline-flex items-center">
+                  <img src="/mmsvs-logo.png" alt="MMSVS" className="h-3.5 w-auto object-contain" />
+                </span>
                 <Shield className="w-3.5 h-3.5 text-[#D95D18]" />
                 SMART SOC · MM-434
               </span>

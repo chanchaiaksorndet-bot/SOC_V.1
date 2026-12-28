@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   HelpCircle,
   RefreshCw,
+  RotateCcw,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
+import { apiUrl, getApiHeaders } from '../lib/api';
 import { useUiLanguage } from '../lib/i18n';
 import { STATUS_META } from '../types/soc';
 import { computeCER, detectNegationTerms, formatThaiDateTime } from '../lib/cer';
@@ -17,6 +20,7 @@ export default function UserReviewPage() {
   const {
     cards,
     activeUser,
+    storageMode,
     selectedCardId,
     setSelectedCardId,
     canAccessCard,
@@ -44,6 +48,7 @@ export default function UserReviewPage() {
   const [confirmedText, setConfirmedText] = useState('');
   const [immediateAction, setImmediateAction] = useState('');
   const [zoom, setZoom] = useState(1);
+  const [signedImageUrl, setSignedImageUrl] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'warning' | 'error'; text: string } | null>(null);
@@ -54,8 +59,43 @@ export default function UserReviewPage() {
       setImmediateAction(currentCard.immediate_action || '');
       setZoom(1);
       setNotice(null);
+      setSignedImageUrl('');
     }
   }, [currentCard?.soc_id, currentCard?.raw_text]);
+
+  // Fetch short-lived signed URL for private storage photos when loaded from PostgreSQL
+  useEffect(() => {
+    if (!currentCard || currentCard.image_data_url || !currentCard.file_id || storageMode !== 'postgres') {
+      return;
+    }
+    if (!/^FILE-\d{4}-[0-9A-F]{8}$/.test(currentCard.file_id)) return;
+    let cancelled = false;
+    const headers = getApiHeaders({
+      id: activeUser.id,
+      name: activeUser.name,
+      role: activeUser.role,
+      siteId: activeUser.siteId,
+    });
+    fetch(apiUrl(`/api/files/${encodeURIComponent(currentCard.file_id)}/signed-url`), {
+      headers,
+      credentials: 'include',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.signed_url) {
+          const resolved = data.signed_url.startsWith('http')
+            ? data.signed_url
+            : apiUrl(data.signed_url);
+          setSignedImageUrl(resolved);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCard?.soc_id, currentCard?.file_id, currentCard?.image_data_url, storageMode, activeUser.id, activeUser.name, activeUser.role, activeUser.siteId]);
+
+  const effectiveImageUrl = currentCard?.image_data_url || signedImageUrl;
 
   const liveCer = useMemo(() => {
     if (!currentCard || !currentCard.raw_text) return null;
@@ -225,13 +265,32 @@ export default function UserReviewPage() {
 
                 {liveCer && (
                   <div className="text-right">
-                    <div className="text-[11px] text-slate-500">CER ก่อนคนแก้ (Live)</div>
-                    <div className="font-mono text-sm font-semibold tabular-nums text-slate-900">
+                    <div className="text-[11px] text-slate-500">CER เทียบผลอ่าน AI (เป้า ≤ 5%)</div>
+                    <div
+                      className={`font-mono text-sm font-semibold tabular-nums ${
+                        liveCer.cerPercent <= 5 ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
                       {liveCer.cerPercent}% ({liveCer.edits}/{liveCer.refLength})
                     </div>
                   </div>
                 )}
               </div>
+
+              {/* OCR Quality / Blur / Illegible Guard Banner */}
+              {(currentCard.illegible_flag || currentCard.blur_warning) && (
+                <div className="bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 text-xs text-amber-950 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <div className="font-semibold">
+                      AI แจ้งเตือนคุณภาพภาพ/ลายมือ: {currentCard.illegible_flag ? 'พบคำที่อ่านไม่ชัดเจน ([อ่านไม่ออก])' : ''}
+                      {currentCard.illegible_flag && currentCard.blur_warning ? ' · ' : ''}
+                      {currentCard.blur_warning ? 'ภาพเบลอ/แสงน้อย' : ''}
+                    </div>
+                    <p>กรุณาขยายภาพตรวจคำที่ขาดให้ถูกต้อง หรือกดปุ่ม &ldquo;อ่านไม่ออก — ขอคนช่วยอ่าน&rdquo; (ห้ามเดาความหมาย)</p>
+                  </div>
+                </div>
+              )}
 
               {/* Returned reason banner */}
               {currentCard.status === '05_returned' && currentCard.return_reason && (
@@ -249,17 +308,19 @@ export default function UserReviewPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-slate-700">ต้นฉบับ (ภาพ / ไฟล์แนบ)</span>
                   <div className="flex items-center gap-2">
-                    {currentCard.image_data_url && (
+                    {effectiveImageUrl && (
                       <>
-                        <button
-                          type="button"
-                          onClick={handleRerunOcr}
-                          disabled={ocrBusy}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${ocrBusy ? 'animate-spin' : ''}`} />
-                          {ocrBusy ? 'กำลังอ่าน...' : 'อ่านภาพใหม่ด้วย AI'}
-                        </button>
+                        {currentCard.image_data_url && (
+                          <button
+                            type="button"
+                            onClick={handleRerunOcr}
+                            disabled={ocrBusy}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 ${ocrBusy ? 'animate-spin' : ''}`} />
+                            {ocrBusy ? 'กำลังอ่าน...' : 'อ่านภาพใหม่ด้วย AI'}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
@@ -284,10 +345,10 @@ export default function UserReviewPage() {
                   </div>
                 </div>
 
-                {currentCard.image_data_url ? (
+                {effectiveImageUrl ? (
                   <div className="border border-slate-200 rounded-lg bg-slate-50 overflow-auto max-h-[290px] p-2">
                     <img
-                      src={currentCard.image_data_url}
+                      src={effectiveImageUrl}
                       alt={`ภาพต้นฉบับ ${currentCard.soc_id}`}
                       referrerPolicy="no-referrer"
                       style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }}
@@ -305,9 +366,21 @@ export default function UserReviewPage() {
               {/* Editable Confirmed Text */}
               <div className="space-y-3">
                 <div>
-                  <label htmlFor="confirm-text" className="block text-xs font-semibold text-slate-700 mb-1">
-                    ข้อความที่ผู้เขียนยืนยันความหมาย (แก้ไขคำที่ AI อ่านคลาดเคลื่อนได้ที่นี่)
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <label htmlFor="confirm-text" className="block text-xs font-semibold text-slate-700">
+                      ข้อความที่ผู้เขียนยืนยันความหมาย (แก้ไขคำที่ AI อ่านคลาดเคลื่อนได้ที่นี่)
+                    </label>
+                    {currentCard.raw_text && confirmedText !== currentCard.raw_text && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmedText(currentCard.raw_text)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-[#0F2942]"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        คืนค่าผลอ่าน AI เดิม
+                      </button>
+                    )}
+                  </div>
                   <textarea
                     id="confirm-text"
                     rows={3}

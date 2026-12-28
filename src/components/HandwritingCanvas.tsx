@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eraser, PenTool, RotateCcw } from 'lucide-react';
+import { Eraser, Maximize2, Minimize2, PenTool, RotateCcw } from 'lucide-react';
 
 export interface StrokePoint {
   x: number;
@@ -7,17 +7,37 @@ export interface StrokePoint {
   t: number;
 }
 
+interface RecordedStroke {
+  points: StrokePoint[];
+  color: string;
+  width: number;
+}
+
 interface HandwritingCanvasProps {
   onCapture: (dataUrl: string, strokeCount: number, strokeVectors?: StrokePoint[][]) => void;
 }
 
+const PEN_WIDTHS = [
+  { label: 'บาง', value: 2.2 },
+  { label: 'กลาง', value: 3.4 },
+  { label: 'หนา', value: 5 },
+] as const;
+
+const PEN_COLORS = [
+  { label: 'น้ำเงินเข้ม', value: '#0F2942' },
+  { label: 'ดำ', value: '#0F172A' },
+] as const;
+
 export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
-  const [strokes, setStrokes] = useState<StrokePoint[][]>([]);
+  const [strokes, setStrokes] = useState<RecordedStroke[]>([]);
+  const [penWidth, setPenWidth] = useState<number>(3.4);
+  const [penColor, setPenColor] = useState<string>('#0F2942');
+  const [expanded, setExpanded] = useState(false);
   const currentStrokeRef = useRef<StrokePoint[]>([]);
 
-  const redraw = (allStrokes: StrokePoint[][]) => {
+  const redraw = (allStrokes: RecordedStroke[]) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -38,17 +58,17 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
     }
 
     // Draw recorded ink strokes
-    ctx.strokeStyle = '#0F2942';
-    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
     for (const stroke of allStrokes) {
-      if (stroke.length < 2) continue;
+      if (stroke.points.length < 2) continue;
+      ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
       ctx.beginPath();
-      ctx.moveTo(stroke[0].x, stroke[0].y);
-      for (let i = 1; i < stroke.length; i++) {
-        ctx.lineTo(stroke[i].x, stroke[i].y);
+      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
       }
       ctx.stroke();
     }
@@ -56,9 +76,21 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
 
   useEffect(() => {
     redraw(strokes);
-  }, [strokes]);
+  }, [strokes, expanded]);
 
-  const getCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const emitCapture = (nextStrokes: RecordedStroke[]) => {
+    redraw(nextStrokes);
+    const vectors = nextStrokes.map((s) => s.points);
+    if (canvasRef.current) {
+      onCapture(
+        nextStrokes.length > 0 ? canvasRef.current.toDataURL('image/png') : '',
+        nextStrokes.length,
+        vectors
+      );
+    }
+  };
+
+  const getCoords = (e: React.PointerEvent<HTMLCanvasElement>): StrokePoint => {
     const canvas = canvasRef.current!;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
@@ -86,8 +118,8 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
     const ctx = canvas?.getContext('2d');
     if (ctx && currentStrokeRef.current.length >= 2) {
       const prev = currentStrokeRef.current[currentStrokeRef.current.length - 2];
-      ctx.strokeStyle = '#0F2942';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = penColor;
+      ctx.lineWidth = penWidth;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -101,11 +133,12 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
     if (!isDrawing) return;
     setIsDrawing(false);
     if (currentStrokeRef.current.length > 1) {
-      const next = [...strokes, currentStrokeRef.current];
+      const next: RecordedStroke[] = [
+        ...strokes,
+        { points: currentStrokeRef.current, color: penColor, width: penWidth },
+      ];
       setStrokes(next);
-      if (canvasRef.current) {
-        onCapture(canvasRef.current.toDataURL('image/png'), next.length, next);
-      }
+      emitCapture(next);
     }
     currentStrokeRef.current = [];
   };
@@ -113,16 +146,12 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
   const handleUndo = () => {
     const next = strokes.slice(0, -1);
     setStrokes(next);
-    setTimeout(() => {
-      if (canvasRef.current) {
-        onCapture(next.length > 0 ? canvasRef.current.toDataURL('image/png') : '', next.length, next);
-      }
-    }, 10);
+    emitCapture(next);
   };
 
   const handleClear = () => {
     setStrokes([]);
-    onCapture('', 0, []);
+    emitCapture([]);
   };
 
   return (
@@ -130,12 +159,55 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <div className="flex items-center gap-2">
           <PenTool className="w-3.5 h-3.5 text-[#0F2942]" />
-          <span>เขียนข้อสังเกตด้วยนิ้วหรือเมาส์ (บันทึกลำดับเส้นและเวลาตามพิมพ์เขียวหน้า 6)</span>
+          <span>เขียนข้อสังเกตด้วยนิ้ว/ปากกา (บันทึกลำดับเส้นสำหรับ AI OCR)</span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="font-mono tabular-nums text-slate-500">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Pen Width */}
+          <div className="inline-flex items-center rounded border border-slate-200 bg-slate-50 p-0.5">
+            {PEN_WIDTHS.map((w) => (
+              <button
+                key={w.label}
+                type="button"
+                onClick={() => setPenWidth(w.value)}
+                className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  penWidth === w.value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Ink Color */}
+          <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded border border-slate-200 bg-white">
+            {PEN_COLORS.map((c) => (
+              <button
+                key={c.value}
+                type="button"
+                onClick={() => setPenColor(c.value)}
+                title={c.label}
+                aria-label={c.label}
+                className={`w-4 h-4 rounded-full border-2 transition-transform ${
+                  penColor === c.value ? 'border-amber-500 scale-110' : 'border-transparent'
+                }`}
+                style={{ backgroundColor: c.value }}
+              />
+            ))}
+          </div>
+
+          <span className="font-mono tabular-nums text-slate-500 px-1">
             {strokes.length} เส้น
           </span>
+
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            title={expanded ? 'ย่อขนาดกระดาน' : 'ขยายกระดานเขียน'}
+          >
+            {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          </button>
+
           <button
             type="button"
             onClick={handleUndo}
@@ -157,18 +229,24 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
         </div>
       </div>
 
-      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white">
+      <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-2xs">
         <canvas
           ref={canvasRef}
           width={860}
-          height={290}
+          height={expanded ? 420 : 290}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="w-full h-[220px] sm:h-[260px] touch-none cursor-crosshair block"
+          className={`w-full ${expanded ? 'h-[320px] sm:h-[380px]' : 'h-[220px] sm:h-[260px]'} touch-none cursor-crosshair block`}
         />
       </div>
+
+      {strokes.length > 0 && (
+        <div className="text-[11px] text-emerald-700 font-medium">
+          ✓ จับภาพลายมือแล้ว ({strokes.length} เส้น) — กด &ldquo;ส่งบัตรและอ่านข้อความด้วย AI&rdquo; เพื่อถอดข้อความอัตโนมัติ
+        </div>
+      )}
     </div>
   );
 }

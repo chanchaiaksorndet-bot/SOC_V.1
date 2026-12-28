@@ -8,6 +8,11 @@ import {
   detectNegationTerms,
   hasNegationMismatch,
 } from './cer.ts';
+import {
+  FIELD_QUICK_TEMPLATES,
+  QUICK_IMMEDIATE_ACTIONS,
+  speechLocaleForLanguage,
+} from './fieldTemplates.ts';
 
 test('computeCER returns 0% for identical Thai/EN/MS strings with whitespace normalization', () => {
   const r = computeCER('ยังไม่ได้เปลี่ยนสลิง  ที่ชำรุด', 'ยังไม่ได้เปลี่ยนสลิง ที่ชำรุด');
@@ -90,4 +95,25 @@ test('T04 Report Approval Hash is deterministic and invalidates on any recipient
   assert.notEqual(hash1, hashChangedRecipient);
   assert.notEqual(hash1, hashChangedPdf);
   assert.notEqual(hash1, hashChangedNote);
+});
+
+test('Field quick templates cover TH/EN/MS and preserve negation safety across languages', () => {
+  assert.ok(FIELD_QUICK_TEMPLATES.length >= 5);
+  for (const tpl of FIELD_QUICK_TEMPLATES) {
+    for (const lang of ['th', 'en', 'ms'] as const) {
+      assert.ok(tpl.label[lang].trim().length > 0);
+      assert.ok(tpl.observation[lang].trim().length > 0);
+      assert.ok(tpl.immediateAction[lang].trim().length > 0);
+    }
+    if (tpl.tone === 'hazard') {
+      assert.equal(hasNegationMismatch(tpl.observation.th, tpl.observation.en), false);
+      assert.equal(hasNegationMismatch(tpl.observation.ms, tpl.observation.en), false);
+    }
+  }
+  assert.ok(QUICK_IMMEDIATE_ACTIONS.th.length >= 3);
+  assert.ok(QUICK_IMMEDIATE_ACTIONS.en.length >= 3);
+  assert.ok(QUICK_IMMEDIATE_ACTIONS.ms.length >= 3);
+  assert.equal(speechLocaleForLanguage('th'), 'th-TH');
+  assert.equal(speechLocaleForLanguage('en'), 'en-US');
+  assert.equal(speechLocaleForLanguage('ms'), 'ms-MY');
 });

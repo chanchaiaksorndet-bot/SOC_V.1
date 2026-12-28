@@ -262,16 +262,16 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
             sub: health?.integrations?.sheets_configured ? 'Live v4 API' : 'Staged Mode',
           },
           {
-            label: 'Email Guard (T06)',
+            label: 'Email Guard',
             ok: !health?.integrations?.email_sending_enabled,
-            sub: health?.integrations?.email_sending_enabled ? 'LIVE SEND ON' : 'Safe (Staged)',
+            sub: health?.integrations?.email_sending_enabled ? 'LIVE SEND ON' : 'Safe (T06 Staged)',
           },
         ].map((item) => (
-          <div key={item.label} className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-1">
-            <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-600">
-              <span className="inline-flex items-center gap-1 truncate">
+          <div key={item.label} className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 min-w-0">
+              <span className="inline-flex items-center gap-1 min-w-0 flex-1">
                 <Server className="w-3 h-3 text-slate-400 shrink-0" />
-                {item.label}
+                <span className="truncate">{item.label}</span>
               </span>
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${

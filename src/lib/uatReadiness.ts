@@ -187,3 +187,92 @@ export function evaluatePilotReadiness(input: PilotReadinessInput): PilotReadine
     verdict: hasFail ? 'BLOCKED' : hasWarnOrPending ? 'CAUTION' : 'READY',
   };
 }
+
+export interface NormalizedDrCheckItem {
+  name: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface NormalizedDrCheckResult {
+  passed: boolean;
+  checks: NormalizedDrCheckItem[];
+  failures: string[];
+  checked_at?: string;
+}
+
+/**
+ * Normalizes GET /api/telemetry/dr-check payload (T06DrReport) into render-safe check items.
+ */
+export function normalizeDrCheckResponse(raw: unknown): NormalizedDrCheckResult {
+  const data = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const failures = Array.isArray(data.failures)
+    ? data.failures.map((f) => String(f))
+    : [];
+  const checkedAt = typeof data.checked_at === 'string' ? data.checked_at : undefined;
+
+  // Support pre-structured checks array if provided
+  if (Array.isArray(data.checks)) {
+    const checks: NormalizedDrCheckItem[] = data.checks.map((item) => {
+      const c = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      return {
+        name: String(c.name || 'check'),
+        passed: Boolean(c.passed),
+        detail: String(c.detail || ''),
+      };
+    });
+    return {
+      passed: typeof data.passed === 'boolean' ? data.passed : checks.every((c) => c.passed),
+      checks,
+      failures,
+      checked_at: checkedAt,
+    };
+  }
+
+  // Standard T06DrReport shape from server/lib/opsChecks.ts
+  const emailSafe = Boolean(data.email_sending_safely_disabled);
+  const orphanFiles = Number(data.orphan_file_refs ?? 0);
+  const badHashes = Number(data.corrupted_report_hashes ?? 0);
+  const cardsCount = Number(data.cards_count ?? 0);
+  const revisionsCount = Number(data.revisions_count ?? 0);
+  const actionsCount = Number(data.actions_count ?? 0);
+  const reportsCount = Number(data.reports_count ?? 0);
+
+  const checks: NormalizedDrCheckItem[] = [
+    {
+      name: 'email_sending_safely_disabled',
+      passed: emailSafe,
+      detail: emailSafe
+        ? 'EMAIL_SENDING_ENABLED ปิดอยู่ (ปลอดภัยไม่ส่งอีเมลซ้ำเมื่อกู้คืน DB)'
+        : 'EMAIL_SENDING_ENABLED=true — เสี่ยงส่งอีเมลซ้ำหากใช้ใน Staging/DR',
+    },
+    {
+      name: 'orphan_file_refs',
+      passed: orphanFiles === 0,
+      detail:
+        orphanFiles === 0
+          ? 'ไม่พบไฟล์ต้นฉบับกำพร้า (0 broken file references)'
+          : `พบ ${orphanFiles} บัตรที่อ้างอิงไฟล์ไม่พบใน soc_files`,
+    },
+    {
+      name: 'report_approval_hashes',
+      passed: badHashes === 0,
+      detail:
+        badHashes === 0
+          ? `ลายนิ้วมือ SHA-256 ของรายงานทั้งหมดถูกต้อง (${reportsCount} รายงาน)`
+          : `พบ ${badHashes} รายงานที่ SHA-256 approval_hash ไม่ตรงกัน`,
+    },
+    {
+      name: 'database_tables_integrity',
+      passed: cardsCount > 0,
+      detail: `Cards: ${cardsCount} · Revisions: ${revisionsCount} · Actions: ${actionsCount} · Reports: ${reportsCount}`,
+    },
+  ];
+
+  const passed =
+    typeof data.passed_blueprint_t06 === 'boolean'
+      ? data.passed_blueprint_t06
+      : checks.every((c) => c.passed);
+
+  return { passed, checks, failures, checked_at: checkedAt };
+}

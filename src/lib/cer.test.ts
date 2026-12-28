@@ -13,7 +13,7 @@ import {
   QUICK_IMMEDIATE_ACTIONS,
   speechLocaleForLanguage,
 } from './fieldTemplates.ts';
-import { evaluatePilotReadiness } from './uatReadiness.ts';
+import { evaluatePilotReadiness, normalizeDrCheckResponse } from './uatReadiness.ts';
 
 test('computeCER returns 0% for identical Thai/EN/MS strings with whitespace normalization', () => {
   const r = computeCER('ยังไม่ได้เปลี่ยนสลิง  ที่ชำรุด', 'ยังไม่ได้เปลี่ยนสลิง ที่ชำรุด');
@@ -175,4 +175,23 @@ test('evaluatePilotReadiness accurately computes READY, CAUTION, and BLOCKED Go-
     drCheckPassed: false,
   });
   assert.equal(blocked.verdict, 'BLOCKED');
+});
+
+test('normalizeDrCheckResponse maps backend T06DrReport shape safely into check items', () => {
+  const res = normalizeDrCheckResponse({
+    email_sending_safely_disabled: true,
+    orphan_file_refs: 0,
+    corrupted_report_hashes: 0,
+    cards_count: 200,
+    revisions_count: 350,
+    actions_count: 40,
+    reports_count: 3,
+    passed_blueprint_t06: true,
+    failures: [],
+    checked_at: '2026-12-28T16:45:00.000Z',
+  });
+  assert.equal(res.passed, true);
+  assert.equal(res.checks.length, 4);
+  assert.equal(res.checks.every((c) => c.passed), true);
+  assert.equal(res.checked_at, '2026-12-28T16:45:00.000Z');
 });

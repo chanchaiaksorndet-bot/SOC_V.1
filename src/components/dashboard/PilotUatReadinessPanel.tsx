@@ -12,20 +12,13 @@ import {
 } from 'lucide-react';
 import { useSocStore } from '../../context/SocStore';
 import { apiUrl, fetchApiHealth, getApiHeaders, type ApiHealthInfo } from '../../lib/api';
-import { evaluatePilotReadiness, type GateStatus } from '../../lib/uatReadiness';
+import {
+  evaluatePilotReadiness,
+  normalizeDrCheckResponse,
+  type GateStatus,
+  type NormalizedDrCheckResult,
+} from '../../lib/uatReadiness';
 import { downloadRowsCsv } from './realtimeTypes';
-
-interface DrCheckResponse {
-  passed: boolean;
-  checks: Array<{ name: string; passed: boolean; detail: string }>;
-  counts?: {
-    cards: number;
-    revisions: number;
-    actions: number;
-    reports: number;
-  };
-  checked_at?: string;
-}
 
 interface PilotUatReadinessPanelProps {
   overallCer: number | null;
@@ -76,7 +69,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
   const { activeUser, storageMode } = useSocStore();
   const [health, setHealth] = useState<ApiHealthInfo | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
-  const [drResult, setDrResult] = useState<DrCheckResponse | null>(null);
+  const [drResult, setDrResult] = useState<NormalizedDrCheckResult | null>(null);
   const [drLoading, setDrLoading] = useState(false);
   const [drError, setDrError] = useState('');
 
@@ -112,7 +105,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
       if (!res.ok) {
         setDrError(data.error || `ไม่สามารถรัน T06 DR Check ได้ (HTTP ${res.status})`);
       } else {
-        setDrResult(data as DrCheckResponse);
+        setDrResult(normalizeDrCheckResponse(data));
       }
     } catch {
       setDrError('ไม่สามารถเชื่อมต่อ API สำหรับ T06 DR Check ได้');

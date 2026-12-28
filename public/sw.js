@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smart-soc-shell-v1';
+const CACHE_NAME = 'smart-soc-shell-v2';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/favicon.ico'];
 
 self.addEventListener('install', (event) => {

@@ -124,14 +124,14 @@ function WorkspaceShell() {
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full bg-[#0C1D30] text-slate-200">
-      {/* Brand Wordmark + MMSVS Logo */}
+      {/* Brand Wordmark + MedcoEnergi Logo */}
       <div className="px-4 py-3.5 border-b border-white/10 shrink-0 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="bg-white rounded-md px-2.5 py-1.5 shadow-xs inline-flex items-center max-w-[188px]">
+          <div className="bg-white rounded-md px-3 py-1.5 shadow-xs inline-flex items-center max-w-[188px]">
             <img
-              src="/mmsvs-logo.png"
-              alt="MMSVS — An Uzma Company"
-              className="h-6 w-auto object-contain"
+              src="/medco-logo.png"
+              alt="MedcoEnergi"
+              className="h-9 w-auto object-contain"
             />
           </div>
           <button
@@ -400,7 +400,7 @@ function WorkspaceShell() {
             <div className="flex flex-wrap items-center gap-4">
               <span className="inline-flex items-center gap-2 font-semibold text-white">
                 <span className="bg-white rounded px-1.5 py-0.5 inline-flex items-center">
-                  <img src="/mmsvs-logo.png" alt="MMSVS" className="h-3.5 w-auto object-contain" />
+                  <img src="/medco-logo.png" alt="MedcoEnergi" className="h-5 w-auto object-contain" />
                 </span>
                 <Shield className="w-3.5 h-3.5 text-[#D95D18]" />
                 SMART SOC · MM-434

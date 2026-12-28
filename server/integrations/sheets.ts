@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { DbActionItem, DbSocCard } from '../db/schema.ts';
+import { sanitizeSheetCell } from '../lib/security.ts';
 
 interface ServiceAccountCreds {
   client_email: string;
@@ -54,7 +55,7 @@ export function formatSocApprovedRow(card: DbSocCard, syncedAtIso: string): Arra
     `r${card.revision}`,
     card.reviewerName || '',
     syncedAtIso,
-  ];
+  ].map(sanitizeSheetCell);
 }
 
 /**
@@ -71,7 +72,7 @@ export function formatActionRow(action: DbActionItem): Array<string> {
     action.evidence || '',
     action.verifiedBy || '',
     action.verifiedAt ? action.verifiedAt.toISOString() : '',
-  ];
+  ].map((v) => String(sanitizeSheetCell(v)));
 }
 
 async function getGoogleAccessToken(): Promise<string> {
@@ -153,7 +154,7 @@ async function upsertSheetRow(params: {
   if (existingIdx >= 0) {
     const rowNumber = existingIdx + 1;
     const range = `${params.tabName}!A${rowNumber}:${params.lastCol}${rowNumber}`;
-    const updateUrl = `${base}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`;
+    const updateUrl = `${base}/values/${encodeURIComponent(range)}?valueInputOption=RAW`;
     const putRes = await fetch(updateUrl, {
       method: 'PUT',
       headers: {
@@ -170,7 +171,7 @@ async function upsertSheetRow(params: {
   }
 
   const appendRange = `${params.tabName}!A:${params.lastCol}`;
-  const appendUrl = `${base}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
+  const appendUrl = `${base}/values/${encodeURIComponent(appendRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`;
   const postRes = await fetch(appendUrl, {
     method: 'POST',
     headers: {

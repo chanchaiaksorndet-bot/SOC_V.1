@@ -25,6 +25,18 @@ export function isAuthRequired(): boolean {
   return process.env.AUTH_REQUIRED === 'true';
 }
 
+/**
+ * Fail-fast guard for production deployments: refuses to run with an ephemeral
+ * in-memory JWT secret when AUTH_REQUIRED=true in NODE_ENV=production.
+ */
+export function assertProductionAuthConfig(): void {
+  if (process.env.NODE_ENV === 'production' && isAuthRequired() && !isJwtSecretConfigured()) {
+    throw new Error(
+      'SECURITY_CONFIG_ERROR: AUTH_JWT_SECRET (>=16 chars, recommended 32+ hex) is required in production when AUTH_REQUIRED=true.'
+    );
+  }
+}
+
 function getSigningSecret(): string {
   const envSecret = (process.env.AUTH_JWT_SECRET || '').trim();
   if (envSecret.length >= 16) return envSecret;

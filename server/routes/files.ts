@@ -3,14 +3,15 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
 import { socFiles } from '../db/schema.ts';
-import { signFileDownloadToken, verifyFileDownloadToken } from '../lib/auth.ts';
+import { isAuthRequired, signFileDownloadToken, verifyFileDownloadToken } from '../lib/auth.ts';
 import { recordSystemEvent } from '../lib/mappers.ts';
 import {
   createS3PresignedDownloadUrl,
   readPrivateLocalFile,
   storePrivateFile,
 } from '../lib/storage.ts';
-import { assertFileAccess, resolveActor } from '../middleware/actor.ts';
+import { assertFileAccess, requireAuthenticatedIfEnabled, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 const ALLOWED_FILE_MIMES = new Set([
   'image/jpeg',
@@ -33,7 +34,7 @@ export function createFilesRouter(): Router {
   router.use(requireDatabase);
 
   // POST /api/files/upload — Store SOC photo / handwriting / PDF in Private Object Storage
-  router.post('/upload', async (req, res) => {
+  router.post('/upload', requireAuthenticatedIfEnabled, async (req, res) => {
     const actor = resolveActor(req);
     if (actor.role === 'it_settings' || actor.role === 'executive') {
       return res.status(403).json({
@@ -97,7 +98,7 @@ export function createFilesRouter(): Router {
   });
 
   // GET /api/files/:fileId/signed-url — Issue short-lived (60s) download URL after strict RBAC check
-  router.get('/:fileId/signed-url', async (req, res) => {
+  router.get('/:fileId/signed-url', requireAuthenticatedIfEnabled, async (req, res) => {
     const actor = resolveActor(req);
     const db = getDb();
     const [file] = await db
@@ -152,6 +153,12 @@ export function createFilesRouter(): Router {
 
     if (!hasValidSignedToken) {
       const actor = resolveActor(req);
+      if (isAuthRequired() && !actor.authenticated) {
+        return res.status(401).json({
+          error: 'กรุณาเข้าสู่ระบบหรือใช้ลิงก์ลงนามชั่วคราวก่อนเปิดไฟล์ (401 Unauthorized)',
+          code: 'AUTH_REQUIRED',
+        });
+      }
       const access = assertFileAccess(actor, file);
       if (!access.allowed) {
         await recordSystemEvent(db, {
@@ -180,5 +187,5 @@ export function createFilesRouter(): Router {
     }
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

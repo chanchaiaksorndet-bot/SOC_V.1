@@ -166,8 +166,44 @@ interface SocContextValue {
 
 const SocContext = createContext<SocContextValue | null>(null);
 
+const VALID_ROUTES = new Set<RoutePath>([
+  '/user/create',
+  '/user/review',
+  '/user/history',
+  '/admin/review',
+  '/admin/reports',
+  '/admin/settings',
+  '/dashboard',
+]);
+
+function readInitialRouteFromUrl(): RoutePath {
+  if (typeof window === 'undefined') return '/dashboard';
+  const path = window.location.pathname as RoutePath;
+  return VALID_ROUTES.has(path) ? path : '/dashboard';
+}
+
 export function SocProvider({ children }: { children: React.ReactNode }) {
-  const [route, setRoute] = useState<RoutePath>('/dashboard');
+  const [route, setRouteState] = useState<RoutePath>(readInitialRouteFromUrl);
+
+  const setRoute = (nextRoute: RoutePath) => {
+    setRouteState(nextRoute);
+    if (typeof window !== 'undefined' && window.location.pathname !== nextRoute) {
+      try {
+        window.history.pushState({ route: nextRoute }, '', nextRoute);
+      } catch {
+        // Ignore history pushState restrictions in sandboxed iframes
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setRouteState(readInitialRouteFromUrl());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [activeUser, setActiveUser] = useState<DemoUser>(DEMO_USERS[1]); // Default to SSHE Officer for instant rich view
   const [isOfflineSimulated, setIsOfflineSimulated] = useState(false);
   const [isDeviceOffline, setIsDeviceOffline] = useState(() =>
@@ -195,6 +231,34 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     () => getApiHeaders({ id: activeUser.id, name: activeUser.name, role: activeUser.role, siteId: activeUser.siteId }),
     [activeUser.id, activeUser.name, activeUser.role, activeUser.siteId]
   );
+
+  const syncServerMutation = (path: string, init: { method: string; body?: unknown }) => {
+    if (storageMode !== 'postgres') return;
+    void fetch(apiUrl(path), {
+      method: init.method,
+      headers: actorHeaders,
+      credentials: 'include',
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    })
+      .then(async (res) => {
+        if (!res.ok) {
+          let errMsg = `เซิร์ฟเวอร์ปฏิเสธคำขอ (HTTP ${res.status})`;
+          try {
+            const errJson = (await res.json()) as { error?: string };
+            if (errJson?.error) errMsg = errJson.error;
+          } catch {
+            // Non-JSON error body
+          }
+          setAutoSyncNotice(`แจ้งเตือนจากเซิร์ฟเวอร์: ${errMsg}`);
+        }
+      })
+      .catch(() => {
+        setAutoSyncNotice('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อบันทึกข้อมูลได้ กำลังซิงก์สถานะล่าสุดใหม่');
+      })
+      .finally(() => {
+        void refreshFromServer();
+      });
+  };
 
   const refreshFromServer = async () => {
     const health = await fetchApiHealth();
@@ -441,6 +505,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
         const res = await fetch(apiUrl('/api/ai/ocr'), {
           method: 'POST',
           headers: getApiHeaders(),
+          credentials: 'include',
           body: JSON.stringify({
             imageDataUrl: payload.image_data_url,
             language: payload.language,
@@ -613,6 +678,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch(apiUrl('/api/ai/ocr'), {
         method: 'POST',
         headers: getApiHeaders(),
+        credentials: 'include',
         body: JSON.stringify({
           imageDataUrl: card.image_data_url,
           language: card.language,
@@ -672,17 +738,14 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
 
     if (requestHumanHelp) {
-      if (storageMode === 'postgres') {
-        void fetch(apiUrl(`/api/cards/${encodeURIComponent(soc_id)}/confirm`), {
-          method: 'POST',
-          headers: actorHeaders,
-          body: JSON.stringify({
-            confirmed_text,
-            immediate_action,
-            request_human_help: true,
-          }),
-        }).then(() => refreshFromServer());
-      }
+      syncServerMutation(`/api/cards/${encodeURIComponent(soc_id)}/confirm`, {
+        method: 'POST',
+        body: {
+          confirmed_text,
+          immediate_action,
+          request_human_help: true,
+        },
+      });
       setCards((prev) =>
         prev.map((c) =>
           c.soc_id === soc_id
@@ -723,6 +786,7 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch(apiUrl('/api/ai/translate'), {
         method: 'POST',
         headers: getApiHeaders(),
+        credentials: 'include',
         body: JSON.stringify({
           confirmed_text,
           immediate_action,
@@ -761,21 +825,18 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       aiError = err instanceof Error ? err.message : 'เชื่อมต่อบริการแปลภาษาไม่สำเร็จ';
     }
 
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/cards/${encodeURIComponent(soc_id)}/confirm`), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify({
-          confirmed_text,
-          immediate_action,
-          request_human_help: false,
-          translation_draft: translationDraft,
-          immediate_action_en: immediateActionEn,
-          suggested_category: suggestedCategory,
-          suggested_severity: suggestedSeverity,
-        }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/cards/${encodeURIComponent(soc_id)}/confirm`, {
+      method: 'POST',
+      body: {
+        confirmed_text,
+        immediate_action,
+        request_human_help: false,
+        translation_draft: translationDraft,
+        immediate_action_en: immediateActionEn,
+        suggested_category: suggestedCategory,
+        suggested_severity: suggestedSeverity,
+      },
+    });
 
     setCards((prev) =>
       prev.map((c) =>
@@ -860,13 +921,10 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
     const nextRev = card.revision + 1;
 
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/cards/${encodeURIComponent(card.soc_id)}/review`), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify(payload),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/cards/${encodeURIComponent(card.soc_id)}/review`, {
+      method: 'POST',
+      body: payload,
+    });
 
     if (payload.decision === 'return') {
       if (!payload.return_reason?.trim()) {
@@ -957,13 +1015,10 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   };
 
   const requestReopenCard = (socId: string, reason: string) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/cards/${encodeURIComponent(socId)}/reopen`), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify({ reason }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/cards/${encodeURIComponent(socId)}/reopen`, {
+      method: 'POST',
+      body: { reason },
+    });
     const nowIso = new Date().toISOString();
     setCards((prev) =>
       prev.map((c) =>
@@ -989,13 +1044,10 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addActionItem: SocContextValue['addActionItem'] = ({ soc_id, description, owner, due_date }) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/cards/${encodeURIComponent(soc_id)}/actions`), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify({ description, owner, due_date }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/cards/${encodeURIComponent(soc_id)}/actions`, {
+      method: 'POST',
+      body: { description, owner, due_date },
+    });
     const nextNum = actions.length + 1;
     const item: ActionItem = {
       action_id: `ACT-2612-${String(nextNum).padStart(3, '0')}`,
@@ -1009,13 +1061,10 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateActionStatus: SocContextValue['updateActionStatus'] = (actionId, status, evidence) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/actions/${encodeURIComponent(actionId)}`), {
-        method: 'PATCH',
-        headers: actorHeaders,
-        body: JSON.stringify({ status, evidence }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/actions/${encodeURIComponent(actionId)}`, {
+      method: 'PATCH',
+      body: { status, evidence },
+    });
     const nowIso = new Date().toISOString();
     setActions((prev) =>
       prev.map((a) =>
@@ -1100,32 +1149,26 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       include_pdf_attachment: true,
       status: 'Draft',
     };
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl('/api/reports'), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify({
-          cadence,
-          period_label: periodLabel,
-          included_soc_ids: socIds,
-          recipient_list: recipientEmails,
-          summary_note: summaryNote,
-          include_pdf_attachment: true,
-        }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation('/api/reports', {
+      method: 'POST',
+      body: {
+        cadence,
+        period_label: periodLabel,
+        included_soc_ids: socIds,
+        recipient_list: recipientEmails,
+        summary_note: summaryNote,
+        include_pdf_attachment: true,
+      },
+    });
     setReports((prev) => [pkg, ...prev]);
     return pkg;
   };
 
   const updateReportDraft: SocContextValue['updateReportDraft'] = (reportId, patch) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/reports/${encodeURIComponent(reportId)}`), {
-        method: 'PATCH',
-        headers: actorHeaders,
-        body: JSON.stringify(patch),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/reports/${encodeURIComponent(reportId)}`, {
+      method: 'PATCH',
+      body: patch,
+    });
     setReports((prev) =>
       prev.map((r) => {
         if (r.report_id !== reportId) return r;
@@ -1170,12 +1213,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
     });
     const nowIso = new Date().toISOString();
 
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/reports/${encodeURIComponent(reportId)}/approve`), {
-        method: 'POST',
-        headers: actorHeaders,
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/reports/${encodeURIComponent(reportId)}/approve`, {
+      method: 'POST',
+    });
     setReports((prev) =>
       prev.map((r) =>
         r.report_id === reportId
@@ -1211,12 +1251,9 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/reports/${encodeURIComponent(reportId)}/send`), {
-        method: 'POST',
-        headers: actorHeaders,
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/reports/${encodeURIComponent(reportId)}/send`, {
+      method: 'POST',
+    });
     const nowIso = new Date().toISOString();
     setReports((prev) =>
       prev.map((r) =>
@@ -1244,74 +1281,56 @@ export function SocProvider({ children }: { children: React.ReactNode }) {
   };
 
   const cancelReport = (reportId: string) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/reports/${encodeURIComponent(reportId)}/cancel`), {
-        method: 'POST',
-        headers: actorHeaders,
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/reports/${encodeURIComponent(reportId)}/cancel`, {
+      method: 'POST',
+    });
     setReports((prev) =>
       prev.map((r) => (r.report_id === reportId ? { ...r, status: 'Cancelled' } : r))
     );
   };
 
   const addGlossaryEntry = (entry: Omit<GlossaryEntry, 'id'>) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl('/api/glossary'), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify(entry),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation('/api/glossary', {
+      method: 'POST',
+      body: entry,
+    });
     setGlossary((prev) => [{ ...entry, id: `gl-${Date.now()}` }, ...prev]);
   };
 
   const removeGlossaryEntry = (id: string) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/glossary/${encodeURIComponent(id)}`), {
-        method: 'DELETE',
-        headers: actorHeaders,
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/glossary/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
     setGlossary((prev) => prev.filter((g) => g.id !== id));
   };
 
   const addLocationNode = (node: Omit<LocationNode, 'id'>) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl('/api/locations'), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify({
-          site_id: node.siteId,
-          zone_group: node.zoneGroup,
-          sub_area_th: node.subAreaTh,
-          sub_area_en: node.subAreaEn,
-          sub_area_ms: node.subAreaMs,
-          code: node.code,
-        }),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation('/api/locations', {
+      method: 'POST',
+      body: {
+        site_id: node.siteId,
+        zone_group: node.zoneGroup,
+        sub_area_th: node.subAreaTh,
+        sub_area_en: node.subAreaEn,
+        sub_area_ms: node.subAreaMs,
+        code: node.code,
+      },
+    });
     setLocations((prev) => [...prev, { ...node, id: `LOC-${Date.now()}` }]);
   };
 
   const addRecipient = (contact: Omit<RecipientContact, 'id'>) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl('/api/recipients'), {
-        method: 'POST',
-        headers: actorHeaders,
-        body: JSON.stringify(contact),
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation('/api/recipients', {
+      method: 'POST',
+      body: contact,
+    });
     setRecipients((prev) => [...prev, { ...contact, id: `rec-${Date.now()}` }]);
   };
 
   const removeRecipient = (id: string) => {
-    if (storageMode === 'postgres') {
-      void fetch(apiUrl(`/api/recipients/${encodeURIComponent(id)}`), {
-        method: 'DELETE',
-        headers: actorHeaders,
-      }).then(() => refreshFromServer());
-    }
+    syncServerMutation(`/api/recipients/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
     setRecipients((prev) => prev.filter((r) => r.id !== id));
   };
 

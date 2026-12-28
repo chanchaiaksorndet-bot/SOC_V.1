@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb, requireDatabase } from '../db/client.ts';
 import {
@@ -27,8 +27,10 @@ import { computeKpiSummary } from '../lib/kpi.ts';
 import { computeServerReportHash } from '../lib/mappers.ts';
 import { evaluateT06DrChecks } from '../lib/opsChecks.ts';
 import { buildModulesAggregation, getRealtimeSheetsFeed } from '../lib/realtimeDashboard.ts';
+import { redisDelKeys, redisGetJson, redisSetJson } from '../lib/redis.ts';
 import { getStorageBackendName } from '../lib/storage.ts';
 import { canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 import { mapAuditRowToSheetShape, mapPtwRowToSheetShape } from './operations.ts';
 
 export const enqueueJobSchema = z.object({
@@ -128,6 +130,9 @@ export function createJobsRouter(): Router {
       .where(eq(backgroundJobs.jobId, req.params.jobId))
       .limit(1);
     if (!existing) return res.status(404).json({ error: 'ไม่พบคิวงานที่ระบุ' });
+    if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
+      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับคิวงานนี้', code: 'RBAC_FORBIDDEN' });
+    }
 
     const [updated] = await db
       .update(backgroundJobs)
@@ -155,20 +160,24 @@ export function createJobsRouter(): Router {
     return res.json(outcome);
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }
 
 export function createTelemetryRouter(): Router {
   const router = Router();
   router.use(requireDatabase);
 
-  // Short-lived micro-cache (3s) to coalesce concurrent real-time dashboard polls; invalidated instantly on SSE events
+  // Short-lived micro-cache (3s) to coalesce concurrent real-time dashboard polls; invalidated instantly on SSE events (Redis + in-memory)
   const realtimeCache = new Map<
     string,
     { expiresAt: number; etag: string; payload: Record<string, unknown> }
   >();
   realtimeBus.subscribe(() => {
+    const keysToDrop = Array.from(realtimeCache.keys()).map((k) => `rt:dash:${k}`);
     realtimeCache.clear();
+    if (keysToDrop.length > 0) {
+      void redisDelKeys(keysToDrop);
+    }
   });
 
   // GET /api/telemetry/stream — Server-Sent Events (SSE) real-time push stream (P3)
@@ -348,19 +357,33 @@ export function createTelemetryRouter(): Router {
     const cacheKey = `${effectiveSite}|${effectiveShift}`;
 
     if (!forceRefresh) {
-      const hit = realtimeCache.get(cacheKey);
-      if (hit && hit.expiresAt > Date.now()) {
-        res.setHeader('ETag', hit.etag);
+      const memHit = realtimeCache.get(cacheKey);
+      if (memHit && memHit.expiresAt > Date.now()) {
+        res.setHeader('ETag', memHit.etag);
         res.setHeader('Cache-Control', 'private, no-cache');
-        if (req.headers['if-none-match'] === hit.etag) {
+        if (req.headers['if-none-match'] === memHit.etag) {
           return res.status(304).end();
         }
-        return res.json(hit.payload);
+        return res.json(memHit.payload);
+      }
+      const redisHit = await redisGetJson<{ etag: string; payload: Record<string, unknown> }>(`rt:dash:${cacheKey}`);
+      if (redisHit) {
+        realtimeCache.set(cacheKey, {
+          expiresAt: Date.now() + 3_000,
+          etag: redisHit.etag,
+          payload: redisHit.payload,
+        });
+        res.setHeader('ETag', redisHit.etag);
+        res.setHeader('Cache-Control', 'private, no-cache');
+        if (req.headers['if-none-match'] === redisHit.etag) {
+          return res.status(304).end();
+        }
+        return res.json(redisHit.payload);
       }
     }
 
     const db = getDb();
-    const [cardRows, actRows, queueStats, sheetsFeed, dbPtwRows, dbAuditRows] = await Promise.all([
+    const [cardRows, queueStats, sheetsFeed, dbPtwRows, dbAuditRows] = await Promise.all([
       db
         .select({
           socId: socCards.socId,
@@ -386,7 +409,6 @@ export function createTelemetryRouter(): Router {
         .where(effectiveSite !== 'ALL' ? eq(socCards.siteId, effectiveSite) : undefined)
         .orderBy(desc(socCards.observedAt))
         .limit(1000),
-      db.select().from(actionItems).limit(1000),
       getQueueStats(),
       getRealtimeSheetsFeed(forceRefresh),
       db
@@ -403,6 +425,15 @@ export function createTelemetryRouter(): Router {
         .limit(500),
     ]);
 
+    const filteredCards = cardRows.filter(
+      (c) => effectiveShift === 'ALL' || c.shift === effectiveShift
+    );
+    const scopedSocIdList = filteredCards.map((c) => c.socId);
+    const scopedActions =
+      scopedSocIdList.length > 0
+        ? await db.select().from(actionItems).where(inArray(actionItems.socId, scopedSocIdList)).limit(1000)
+        : [];
+
     const mergedFeed = {
       ...sheetsFeed,
       synced_at:
@@ -417,14 +448,9 @@ export function createTelemetryRouter(): Router {
     const dbLatencyMs = Date.now() - startedAt;
     const todayIso = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
-    const filteredCards = cardRows.filter(
-      (c) => effectiveShift === 'ALL' || c.shift === effectiveShift
-    );
     const approvedCards = filteredCards.filter(
       (c) => c.status === '06_approved' || c.status === '07_report_approved'
     );
-    const scopedSocIds = new Set(filteredCards.map((c) => c.socId));
-    const scopedActions = actRows.filter((a) => scopedSocIds.has(a.socId));
     const openActions = scopedActions.filter((a) => a.status !== 'Closed');
     const overdueActions = openActions.filter((a) => a.dueDate < todayIso);
 
@@ -532,6 +558,7 @@ export function createTelemetryRouter(): Router {
       etag,
       payload,
     });
+    void redisSetJson(`rt:dash:${cacheKey}`, { etag, payload }, 5);
 
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, no-cache');
@@ -541,5 +568,5 @@ export function createTelemetryRouter(): Router {
     return res.json(payload);
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

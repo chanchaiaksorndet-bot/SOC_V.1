@@ -101,6 +101,11 @@ export interface ApiHealthInfo {
     connected: boolean;
     latency_ms?: number;
   };
+  redis?: {
+    configured: boolean;
+    connected: boolean;
+    latency_ms?: number;
+  };
 }
 
 export async function fetchApiHealth(): Promise<ApiHealthInfo | null> {

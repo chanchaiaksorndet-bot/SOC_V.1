@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/cer.test.ts server/backend.test.ts server/phase2.test.ts server/phase3.test.ts server/phase4.test.ts server/phase5.test.ts",
+    "test": "tsx --test src/lib/cer.test.ts server/backend.test.ts server/phase2.test.ts server/phase3.test.ts server/phase4.test.ts server/phase5.test.ts server/security.test.ts",
     "test:load": "tsx scripts/load-test-t05.ts",
     "test:dr": "tsx scripts/verify-dr-t06.ts",
     "db:generate": "drizzle-kit generate",

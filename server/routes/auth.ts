@@ -13,7 +13,9 @@ import {
   verifyPassword,
 } from '../lib/auth.ts';
 import { recordSystemEvent } from '../lib/mappers.ts';
-import { canManageSettings, resolveActor } from '../middleware/actor.ts';
+import { DistributedRateLimiter, maskActorForAudit } from '../lib/security.ts';
+import { canManageSettings, requireAuthenticatedIfEnabled, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 const loginSchema = z.object({
   email: z.string().trim().email(),
@@ -33,23 +35,13 @@ const toggleUserSchema = z.object({
   is_active: z.boolean(),
 });
 
-// Simple brute-force guard on POST /api/auth/login (15 attempts / 5 min per IP)
-const loginBuckets = new Map<string, number[]>();
-const LOGIN_MAX_ATTEMPTS = 15;
-const LOGIN_WINDOW_MS = 5 * 60_000;
-
-function checkLoginRate(ip: string): boolean {
-  const now = Date.now();
-  const cutoff = now - LOGIN_WINDOW_MS;
-  const recent = (loginBuckets.get(ip) || []).filter((t) => t > cutoff);
-  if (recent.length >= LOGIN_MAX_ATTEMPTS) {
-    loginBuckets.set(ip, recent);
-    return false;
-  }
-  recent.push(now);
-  loginBuckets.set(ip, recent);
-  return true;
-}
+// Brute-force guard on POST /api/auth/login (15 attempts / 5 min per IP; Redis-backed with bounded memory fallback)
+const loginLimiter = new DistributedRateLimiter({
+  namespace: 'auth_login',
+  maxRequests: 15,
+  windowMs: 5 * 60_000,
+  maxBuckets: 2000,
+});
 
 const ROLE_LABELS_TH: Record<UserRole, string> = {
   crew: 'พนักงานหน้างาน',
@@ -82,7 +74,9 @@ export function createAuthRouter(): Router {
   // POST /api/auth/login — Authenticate via scrypt + issue HttpOnly JWT cookie + Bearer token
   router.post('/login', async (req, res) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    if (!checkLoginRate(clientIp)) {
+    const rate = await loginLimiter.check(clientIp);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({
         error: 'พยายามเข้าสู่ระบบเกินจำนวนที่กำหนด กรุณารอ 5 นาทีแล้วลองใหม่',
         code: 'LOGIN_RATE_LIMITED',
@@ -100,7 +94,7 @@ export function createAuthRouter(): Router {
 
     if (!user || !user.isActive || !verifyPassword(parsed.data.password, user.passwordHash)) {
       await recordSystemEvent(db, {
-        actor: email,
+        actor: maskActorForAudit(email),
         event_type: 'auth_login_failed',
         error_code: '401_INVALID_CREDENTIALS',
       });
@@ -152,8 +146,8 @@ export function createAuthRouter(): Router {
     return res.json({ authenticated: true, user: mapUserPublic(user) });
   });
 
-  // GET /api/auth/users — List user directory (Admin / IT Settings only)
-  router.get('/users', async (req, res) => {
+  // GET /api/auth/users — List user directory (Admin / IT Settings only; requires JWT when AUTH_REQUIRED=true)
+  router.get('/users', requireAuthenticatedIfEnabled, async (req, res) => {
     const actor = resolveActor(req);
     if (!canManageSettings(actor)) {
       return res.status(403).json({ error: '403 Forbidden: เฉพาะผู้ดูแลระบบและ IT Settings เท่านั้น' });
@@ -163,8 +157,8 @@ export function createAuthRouter(): Router {
     return res.json({ users: rows.map(mapUserPublic) });
   });
 
-  // POST /api/auth/users — Create a new user account (Admin / IT Settings only)
-  router.post('/users', async (req, res) => {
+  // POST /api/auth/users — Create a new user account (Admin / IT Settings only; requires JWT when AUTH_REQUIRED=true)
+  router.post('/users', requireAuthenticatedIfEnabled, async (req, res) => {
     const actor = resolveActor(req);
     if (!canManageSettings(actor)) {
       return res.status(403).json({ error: '403 Forbidden: เฉพาะผู้ดูแลระบบและ IT Settings เท่านั้น' });
@@ -203,7 +197,7 @@ export function createAuthRouter(): Router {
   });
 
   // PATCH /api/auth/users/:id/status — Enable or deactivate a user account
-  router.patch('/users/:id/status', async (req, res) => {
+  router.patch('/users/:id/status', requireAuthenticatedIfEnabled, async (req, res) => {
     const actor = resolveActor(req);
     if (!canManageSettings(actor)) {
       return res.status(403).json({ error: '403 Forbidden' });
@@ -222,5 +216,5 @@ export function createAuthRouter(): Router {
     return res.json({ user: mapUserPublic(updated) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

@@ -9,6 +9,7 @@ import { realtimeBus } from '../lib/eventBus.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { computeServerReportHash, mapReportToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { canManageReports, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 const createReportSchema = z.object({
   cadence: z.enum(['Daily', 'Weekly', 'Monthly']),
@@ -96,6 +97,29 @@ export function createReportsRouter(): Router {
     const reportId = `RPT-${yymm}-${parsed.data.cadence[0]}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const siteId = actor.siteId === 'ALL' ? 'MM-434' : actor.siteId;
 
+    // Verify all included SOC cards exist, belong to actor's site scope, and are SSHE-approved
+    const matchedCards = await db
+      .select({ socId: socCards.socId, siteId: socCards.siteId, status: socCards.status })
+      .from(socCards)
+      .where(inArray(socCards.socId, parsed.data.included_soc_ids));
+
+    const validIds = new Set(
+      matchedCards
+        .filter(
+          (c) =>
+            (actor.siteId === 'ALL' || c.siteId === actor.siteId) &&
+            (c.status === '06_approved' || c.status === '07_report_approved')
+        )
+        .map((c) => c.socId)
+    );
+    const invalidIds = parsed.data.included_soc_ids.filter((id) => !validIds.has(id));
+    if (invalidIds.length > 0) {
+      return res.status(400).json({
+        error: `มีบัตรที่ไม่อยู่ในขอบเขตแท่นหรือยังไม่ผ่านการอนุมัติ SSHE: ${invalidIds.slice(0, 5).join(', ')}`,
+        code: 'INVALID_REPORT_CARDS',
+      });
+    }
+
     const [created] = await db
       .insert(reportPackages)
       .values({
@@ -143,6 +167,28 @@ export function createReportsRouter(): Router {
     }
 
     const nextIncluded = parsed.data.included_soc_ids ?? existing.includedSocIds;
+    if (parsed.data.included_soc_ids && parsed.data.included_soc_ids.length > 0) {
+      const matchedCards = await db
+        .select({ socId: socCards.socId, siteId: socCards.siteId, status: socCards.status })
+        .from(socCards)
+        .where(inArray(socCards.socId, parsed.data.included_soc_ids));
+      const validIds = new Set(
+        matchedCards
+          .filter(
+            (c) =>
+              (actor.siteId === 'ALL' || c.siteId === existing.siteId) &&
+              (c.status === '06_approved' || c.status === '07_report_approved')
+          )
+          .map((c) => c.socId)
+      );
+      const invalidIds = parsed.data.included_soc_ids.filter((id) => !validIds.has(id));
+      if (invalidIds.length > 0) {
+        return res.status(400).json({
+          error: `มีบัตรที่ไม่อยู่ในขอบเขตแท่นหรือยังไม่ผ่านการอนุมัติ SSHE: ${invalidIds.slice(0, 5).join(', ')}`,
+          code: 'INVALID_REPORT_CARDS',
+        });
+      }
+    }
     const nextRecipients = parsed.data.recipient_list ?? existing.recipientList;
     const nextNote = parsed.data.summary_note ?? existing.summaryNote;
     const nextPdf = parsed.data.include_pdf_attachment ?? existing.includePdfAttachment;
@@ -197,6 +243,9 @@ export function createReportsRouter(): Router {
       .limit(1);
     if (!existing) return res.status(404).json({ error: 'ไม่พบรายงาน' });
     if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
+      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้', code: 'RBAC_FORBIDDEN' });
+    }
+    if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
       return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้' });
     }
     if (existing.includedSocIds.length === 0 || existing.recipientList.length === 0) {
@@ -244,6 +293,9 @@ export function createReportsRouter(): Router {
       .where(eq(reportPackages.reportId, req.params.reportId))
       .limit(1);
     if (!existing) return res.status(404).json({ error: 'ไม่พบรายงาน' });
+    if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
+      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้', code: 'RBAC_FORBIDDEN' });
+    }
 
     const currentHash = computeServerReportHash({
       cadence: existing.cadence,
@@ -333,15 +385,24 @@ export function createReportsRouter(): Router {
     }
 
     const db = getDb();
+    const [existing] = await db
+      .select()
+      .from(reportPackages)
+      .where(eq(reportPackages.reportId, req.params.reportId))
+      .limit(1);
+    if (!existing) return res.status(404).json({ error: 'ไม่พบรายงาน' });
+    if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
+      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้', code: 'RBAC_FORBIDDEN' });
+    }
+
     const [updated] = await db
       .update(reportPackages)
       .set({ status: 'Cancelled', updatedAt: new Date() })
-      .where(eq(reportPackages.reportId, req.params.reportId))
+      .where(eq(reportPackages.reportId, existing.reportId))
       .returning();
 
-    if (!updated) return res.status(404).json({ error: 'ไม่พบรายงาน' });
     return res.json({ report: mapReportToDto(updated) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

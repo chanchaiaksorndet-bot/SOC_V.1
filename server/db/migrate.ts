@@ -67,9 +67,15 @@ export async function ensurePilotUsersSeeded(): Promise<void> {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export function isDemoSeedingAllowed(): boolean {
+  if (process.env.NODE_ENV !== 'production') return true;
+  return process.env.ALLOW_DEMO_SEED === 'true';
+}
+
 /**
- * Runs Drizzle SQL migrations on server startup when DATABASE_URL is configured,
- * and idempotently seeds the 32-card pilot dataset only if the database is empty.
+ * Runs Drizzle SQL migrations on server startup when DATABASE_URL is configured.
+ * Demo/mockup seeding is strictly gated by `isDemoSeedingAllowed()` so clean Production
+ * databases are never populated with synthetic demo accounts or mockup cards unintentionally.
  */
 export async function ensureDatabaseReady(): Promise<void> {
   if (!isDatabaseConfigured()) return;
@@ -78,10 +84,7 @@ export async function ensureDatabaseReady(): Promise<void> {
   const migrationsFolder = path.resolve(__dirname, 'migrations');
   await migrate(db, { migrationsFolder });
 
-  // Always ensure pilot user accounts exist on a newly migrated DB
-  await ensurePilotUsersSeeded();
-
-  // Ensure P2 PostgreSQL tables (ptw_permits & audit_findings) exist and are idempotently seeded
+  // Always ensure P2 PostgreSQL tables (ptw_permits & audit_findings) & performance indexes exist
   await Promise.all([
     db.execute(sql`
       CREATE TABLE IF NOT EXISTS ptw_permits (
@@ -134,6 +137,14 @@ export async function ensureDatabaseReady(): Promise<void> {
     db.execute(sql`CREATE INDEX IF NOT EXISTS idx_audit_site_status ON audit_findings (site_id, status)`),
     db.execute(sql`CREATE INDEX IF NOT EXISTS idx_audit_date ON audit_findings (audit_date DESC)`),
   ]);
+
+  if (!isDemoSeedingAllowed()) {
+    console.log('Production mode detected (ALLOW_DEMO_SEED !== "true"): skipping automatic demo seeding.');
+    return;
+  }
+
+  // Ensure pilot user accounts exist on a newly migrated dev/staging/demo DB
+  await ensurePilotUsersSeeded();
 
   // Seed initial 200 PTW & 200 Audit rows into PostgreSQL only when tables are empty
   const [ptwCountRow, auditCountRow] = await Promise.all([

@@ -15,6 +15,7 @@ import {
 } from '../db/schema.ts';
 import { mapActionToDto, mapCardToDto, mapEventToDto, mapReportToDto } from '../lib/mappers.ts';
 import { canManageSettings, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 const glossarySchema = z.object({
   term: z.string().trim().min(1).max(80),
@@ -53,7 +54,12 @@ export function createMetaRouter(): Router {
     const [locRows, glRows, recRows] = await Promise.all([
       db.select().from(locations),
       db.select().from(glossaryTerms).orderBy(desc(glossaryTerms.createdAt)),
-      actor.role === 'crew' ? Promise.resolve([]) : db.select().from(recipients),
+      actor.role === 'crew'
+        ? Promise.resolve([])
+        : db
+            .select()
+            .from(recipients)
+            .where(actor.siteId !== 'ALL' ? eq(recipients.siteId, actor.siteId) : undefined),
     ]);
 
     let cardDtos: ReturnType<typeof mapCardToDto>[] = [];
@@ -88,7 +94,14 @@ export function createMetaRouter(): Router {
               .from(reportPackages)
               .where(actor.siteId !== 'ALL' ? eq(reportPackages.siteId, actor.siteId) : undefined)
               .orderBy(desc(reportPackages.createdAt)),
-        db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(100),
+        actor.role === 'crew'
+          ? db
+              .select()
+              .from(systemEvents)
+              .where(eq(systemEvents.actor, actor.id))
+              .orderBy(desc(systemEvents.eventTime))
+              .limit(100)
+          : db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(100),
       ]);
 
       const revMap = new Map<string, typeof revRows>();
@@ -246,7 +259,10 @@ export function createMetaRouter(): Router {
     const actor = resolveActor(req);
     if (actor.role === 'crew') return res.status(403).json({ error: '403 Forbidden' });
     const db = getDb();
-    const rows = await db.select().from(recipients);
+    const rows = await db
+      .select()
+      .from(recipients)
+      .where(actor.siteId !== 'ALL' ? eq(recipients.siteId, actor.siteId) : undefined);
     return res.json({
       recipients: rows.map((r) => ({
         id: r.id,
@@ -304,9 +320,14 @@ export function createMetaRouter(): Router {
     const actor = resolveActor(req);
     if (actor.role === 'it_settings') return res.status(403).json({ error: '403 Forbidden' });
     const db = getDb();
-    const rows = await db.select().from(systemEvents).orderBy(desc(systemEvents.eventTime)).limit(200);
+    const rows = await db
+      .select()
+      .from(systemEvents)
+      .where(actor.role === 'crew' ? eq(systemEvents.actor, actor.id) : undefined)
+      .orderBy(desc(systemEvents.eventTime))
+      .limit(200);
     return res.json({ events: rows.map(mapEventToDto) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

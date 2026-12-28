@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { and, asc, desc, eq, inArray, like } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   computeOffshoreReportDate,
@@ -8,11 +8,12 @@ import {
   hasNegationMismatch,
 } from '../../src/lib/cer.ts';
 import { getDb, requireDatabase } from '../db/client.ts';
-import { actionItems, socCards, socFiles, socRevisions, systemEvents } from '../db/schema.ts';
+import { actionItems, locations, socCards, socFiles, socRevisions, systemEvents } from '../db/schema.ts';
 import { realtimeBus } from '../lib/eventBus.ts';
 import { enqueueJob } from '../lib/jobs.ts';
 import { mapActionToDto, mapCardToDto, recordSystemEvent } from '../lib/mappers.ts';
 import { assertCardAccess, canManageSettings, canReviewCards, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 export const createCardSchema = z.object({
   client_id: z.string().trim().min(4).max(120),
@@ -86,7 +87,11 @@ export function createCardsRouter(): Router {
     const db = getDb();
     const statusFilter = typeof req.query.status === 'string' ? req.query.status.trim() : '';
     const shiftFilter = typeof req.query.shift === 'string' ? req.query.shift.trim() : '';
-    const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const rawLimit = Number(req.query.limit || 500);
+    const limit = Number.isFinite(rawLimit) ? Math.min(500, Math.max(1, Math.floor(rawLimit))) : 500;
+    const rawOffset = Number(req.query.offset || 0);
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
 
     const conditions = [];
     if (actor.siteId !== 'ALL') {
@@ -101,22 +106,25 @@ export function createCardsRouter(): Router {
     if (shiftFilter === 'Day' || shiftFilter === 'Night') {
       conditions.push(eq(socCards.shift, shiftFilter));
     }
+    if (search) {
+      const pattern = `%${search.replace(/[%_\\]/g, '\\$&')}%`;
+      conditions.push(
+        or(
+          ilike(socCards.socId, pattern),
+          ilike(socCards.confirmedText, pattern),
+          ilike(socCards.rawText, pattern),
+          ilike(socCards.approvedEn, pattern)
+        )!
+      );
+    }
 
-    const rows = await db
+    const filtered = await db
       .select()
       .from(socCards)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(socCards.observedAt));
-
-    const filtered = search
-      ? rows.filter(
-          (r) =>
-            r.socId.toLowerCase().includes(search) ||
-            r.confirmedText.toLowerCase().includes(search) ||
-            r.rawText.toLowerCase().includes(search) ||
-            r.approvedEn.toLowerCase().includes(search)
-        )
-      : rows;
+      .orderBy(desc(socCards.observedAt))
+      .limit(limit)
+      .offset(offset);
 
     const socIds = filtered.map((r) => r.socId);
     const revs =
@@ -213,6 +221,20 @@ export function createCardsRouter(): Router {
 
     const body = parsed.data;
     const db = getDb();
+
+    // Validate foreign key location_id upfront to return clean 400 instead of DB error
+    const [locExists] = await db
+      .select({ id: locations.id })
+      .from(locations)
+      .where(eq(locations.id, body.location_id))
+      .limit(1);
+    if (!locExists) {
+      return res.status(400).json({
+        error: `ไม่พบรหัสพื้นที่ ${body.location_id} ในฐานข้อมูล`,
+        code: 'INVALID_LOCATION',
+      });
+    }
+
     const now = new Date();
     const observedIso = body.observed_at || now.toISOString();
     const reportDate = computeOffshoreReportDate(observedIso, body.shift);
@@ -561,9 +583,16 @@ export function createCardsRouter(): Router {
     });
   });
 
-  // POST /api/cards/:socId/reopen — Open a new revision for an approved card
+  // POST /api/cards/:socId/reopen — Open a new revision for an approved card (SSHE Reviewer/Admin only)
   router.post('/:socId/reopen', async (req, res) => {
     const actor = resolveActor(req);
+    if (!canReviewCards(actor)) {
+      return res.status(403).json({
+        error: '403 Forbidden: เฉพาะทีม SSHE Reviewer / Admin เท่านั้นที่ขอเปิดรุ่นใหม่ของบัตรได้',
+        code: 'RBAC_FORBIDDEN',
+      });
+    }
+
     const parsed = reopenCardSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: 'กรุณาระบุเหตุผลในการขอเปิดรุ่นใหม่ (อย่างน้อย 3 อักษร)' });
@@ -575,6 +604,13 @@ export function createCardsRouter(): Router {
 
     const access = assertCardAccess(actor, card);
     if (!access.allowed) return res.status(403).json({ error: access.reason });
+
+    if (card.status === '07_report_approved' && actor.role !== 'sshe_admin') {
+      return res.status(403).json({
+        error: '403 Forbidden: บัตรที่รวมอยู่ในรายงานที่อนุมัติแล้วต้องให้ SSHE Admin เท่านั้นเป็นผู้เปิดรุ่นใหม่',
+        code: 'RBAC_FORBIDDEN',
+      });
+    }
 
     const now = new Date();
     const nextRev = card.revision + 1;
@@ -670,7 +706,7 @@ export function createCardsRouter(): Router {
     return res.status(201).json({ action: mapActionToDto(inserted) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }
 
 export function createActionsRouter(): Router {
@@ -728,5 +764,5 @@ export function createActionsRouter(): Router {
     return res.json({ action: mapActionToDto(updated) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

@@ -94,7 +94,7 @@ export async function storePrivateFile(params: {
 
   // Private local disk fallback (strictly outside public/ & dist/)
   const fullPath = path.resolve(PRIVATE_LOCAL_DIR, storageKey);
-  if (!fullPath.startsWith(PRIVATE_LOCAL_DIR)) {
+  if (!fullPath.startsWith(PRIVATE_LOCAL_DIR + path.sep)) {
     throw new Error('Invalid storage path');
   }
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
@@ -122,7 +122,7 @@ export async function createS3PresignedDownloadUrl(storageKey: string, ttlSec = 
 
 export async function readPrivateLocalFile(storageKey: string): Promise<Buffer> {
   const fullPath = path.resolve(PRIVATE_LOCAL_DIR, storageKey);
-  if (!fullPath.startsWith(PRIVATE_LOCAL_DIR)) {
+  if (!fullPath.startsWith(PRIVATE_LOCAL_DIR + path.sep)) {
     throw new Error('Invalid storage path');
   }
   return fs.readFile(fullPath);

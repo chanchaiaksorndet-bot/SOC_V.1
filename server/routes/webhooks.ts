@@ -6,6 +6,7 @@ import { getDb, requireDatabase } from '../db/client.ts';
 import { reportPackages } from '../db/schema.ts';
 import { mapEmailWebhookStatus } from '../integrations/email.ts';
 import { recordSystemEvent } from '../lib/mappers.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 const emailWebhookSchema = z.object({
   type: z.string().min(1),
@@ -18,9 +19,12 @@ const emailWebhookSchema = z.object({
   provider_id: z.string().optional(),
 });
 
-function isValidWebhookSecret(provided: string): boolean {
+export function isValidWebhookSecret(provided: string): boolean {
   const expected = (process.env.EMAIL_WEBHOOK_SECRET || '').trim();
-  if (!expected) return true;
+  if (!expected) {
+    // Fail-closed in production so unconfigured secrets never allow spoofed delivery webhooks
+    return process.env.NODE_ENV !== 'production';
+  }
   const a = Buffer.from(provided, 'utf8');
   const b = Buffer.from(expected, 'utf8');
   if (a.length !== b.length) return false;
@@ -75,5 +79,5 @@ export function createWebhooksRouter(): Router {
     });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

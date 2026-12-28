@@ -7,6 +7,7 @@ import { auditFindings, ptwPermits } from '../db/schema.ts';
 import { realtimeBus } from '../lib/eventBus.ts';
 import { recordSystemEvent } from '../lib/mappers.ts';
 import { canReviewCards, resolveActor } from '../middleware/actor.ts';
+import { wrapRouterAsync } from '../middleware/errorHandler.ts';
 
 export const createPtwSchema = z.object({
   issue_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -301,5 +302,5 @@ export function createOperationsRouter(): Router {
     return res.json({ audit: mapAuditRowToSheetShape(updated) });
   });
 
-  return router;
+  return wrapRouterAsync(router);
 }

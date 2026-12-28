@@ -15,7 +15,7 @@ import {
 } from './server/lib/ai.ts';
 import { isEmailProviderConfigured, isEmailSendingEnabled } from './server/integrations/email.ts';
 import { isGoogleSheetsConfigured } from './server/integrations/sheets.ts';
-import { isAuthRequired, isJwtSecretConfigured } from './server/lib/auth.ts';
+import { assertProductionAuthConfig, isAuthRequired, isJwtSecretConfigured } from './server/lib/auth.ts';
 import {
   getQueueStats,
   isEmbeddedWorkerEnabled,
@@ -23,9 +23,12 @@ import {
   startWorkerLoop,
   stopWorkerLoop,
 } from './server/lib/jobs.ts';
+import { checkRedisHealth } from './server/lib/redis.ts';
+import { DistributedRateLimiter } from './server/lib/security.ts';
 import { getStorageBackendName } from './server/lib/storage.ts';
 import { requireAuthenticatedIfEnabled } from './server/middleware/actor.ts';
 import { gzipCompressionMiddleware } from './server/middleware/compress.ts';
+import { asyncHandler, globalErrorMiddleware } from './server/middleware/errorHandler.ts';
 import { createAuthRouter } from './server/routes/auth.ts';
 import { createActionsRouter, createCardsRouter } from './server/routes/cards.ts';
 import { createFilesRouter } from './server/routes/files.ts';
@@ -45,6 +48,8 @@ const PORT = Number(process.env.PORT || 3000);
 const API_ACCESS_PASSCODE = (process.env.API_ACCESS_PASSCODE || '').trim();
 const AI_RATE_LIMIT_MAX = Math.max(1, Number(process.env.AI_RATE_LIMIT_MAX || 30));
 const AI_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60_000));
+const API_RATE_LIMIT_MAX = Math.max(20, Number(process.env.API_RATE_LIMIT_MAX || 300));
+const API_RATE_LIMIT_WINDOW_MS = Math.max(1000, Number(process.env.API_RATE_LIMIT_WINDOW_MS || 60_000));
 const ALLOWED_ORIGINS = new Set(
   (process.env.ALLOWED_ORIGIN || '')
     .split(',')
@@ -70,8 +75,20 @@ function logApiEvent(event: {
   );
 }
 
-// Sliding-window in-memory rate limiter per client IP for /api/ai/*
-const aiRateBuckets = new Map<string, number[]>();
+// Distributed Redis-backed rate limiters with bounded in-memory fallback
+const aiRateLimiter = new DistributedRateLimiter({
+  namespace: 'ai',
+  maxRequests: AI_RATE_LIMIT_MAX,
+  windowMs: AI_RATE_LIMIT_WINDOW_MS,
+  maxBuckets: 2000,
+});
+
+const apiRateLimiter = new DistributedRateLimiter({
+  namespace: 'api',
+  maxRequests: API_RATE_LIMIT_MAX,
+  windowMs: API_RATE_LIMIT_WINDOW_MS,
+  maxBuckets: 4000,
+});
 
 function isValidPasscode(provided: string): boolean {
   if (!API_ACCESS_PASSCODE) return true;
@@ -81,38 +98,8 @@ function isValidPasscode(provided: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-function checkAiRateLimit(ip: string): { allowed: boolean; retryAfterSec: number; remaining: number } {
-  const now = Date.now();
-  const cutoff = now - AI_RATE_LIMIT_WINDOW_MS;
-  const timestamps = (aiRateBuckets.get(ip) || []).filter((t) => t > cutoff);
-
-  if (timestamps.length >= AI_RATE_LIMIT_MAX) {
-    const oldest = timestamps[0] || now;
-    const retryAfterSec = Math.max(1, Math.ceil((oldest + AI_RATE_LIMIT_WINDOW_MS - now) / 1000));
-    aiRateBuckets.set(ip, timestamps);
-    return { allowed: false, retryAfterSec, remaining: 0 };
-  }
-
-  timestamps.push(now);
-  aiRateBuckets.set(ip, timestamps);
-
-  // Prune stale IP buckets occasionally to bound memory
-  if (aiRateBuckets.size > 1000) {
-    for (const [k, list] of aiRateBuckets.entries()) {
-      const fresh = list.filter((t) => t > cutoff);
-      if (fresh.length === 0) aiRateBuckets.delete(k);
-      else aiRateBuckets.set(k, fresh);
-    }
-  }
-
-  return {
-    allowed: true,
-    retryAfterSec: 0,
-    remaining: Math.max(0, AI_RATE_LIMIT_MAX - timestamps.length),
-  };
-}
-
 async function createServer() {
+  assertProductionAuthConfig();
   try {
     await ensureDatabaseReady();
     if (isEmbeddedWorkerEnabled()) {
@@ -129,12 +116,16 @@ async function createServer() {
   app.use(gzipCompressionMiddleware(1024));
   app.use(express.json({ limit: '12mb' }));
 
-  // Baseline HTTP security headers
+  // Baseline HTTP security headers (including CSP)
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    );
     if (isProd) {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -161,63 +152,101 @@ async function createServer() {
     return next();
   });
 
-  // Passcode Gate + Rate Limit middleware for AI endpoints (/api/ai/*)
-  app.use('/api/ai', (req, res, next) => {
-    if (API_ACCESS_PASSCODE) {
-      const provided = String(req.headers['x-api-passcode'] || '').trim();
-      if (!isValidPasscode(provided)) {
-        return res.status(401).json({
-          error: 'ต้องระบุรหัสผ่านสิทธิ์ใช้งาน AI (X-API-Passcode) ให้ถูกต้องก่อนเรียกใช้บริการ',
-          code: 'PASSCODE_REQUIRED',
+  // Global API rate limiter (skips /api/health and SSE stream)
+  app.use(
+    '/api',
+    asyncHandler(async (req, res, next) => {
+      if (req.method === 'OPTIONS' || req.path === '/health' || req.path === '/telemetry/stream') {
+        return next();
+      }
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const rate = await apiRateLimiter.check(clientIp);
+      res.setHeader('X-RateLimit-Limit', String(rate.limit));
+      res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        return res.status(429).json({
+          error: `เรียกใช้ API เกินอัตราที่กำหนด กรุณารอ ${rate.retryAfterSec} วินาทีแล้วลองใหม่`,
+          code: 'API_RATE_LIMITED',
         });
       }
-    }
+      return next();
+    })
+  );
 
-    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-    const rate = checkAiRateLimit(clientIp);
-    res.setHeader('X-RateLimit-Limit', String(AI_RATE_LIMIT_MAX));
-    res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSec));
-      return res.status(429).json({
-        error: `เรียกใช้บริการ AI เกินอัตราที่กำหนด (${AI_RATE_LIMIT_MAX} ครั้ง/${Math.round(AI_RATE_LIMIT_WINDOW_MS / 1000)} วินาที) กรุณารอ ${rate.retryAfterSec} วินาทีแล้วลองใหม่`,
-        code: 'RATE_LIMITED',
+  // Auth Gate + Passcode Gate + Redis-backed Rate Limit middleware for AI endpoints (/api/ai/*)
+  app.use(
+    '/api/ai',
+    requireAuthenticatedIfEnabled,
+    asyncHandler(async (req, res, next) => {
+      if (API_ACCESS_PASSCODE) {
+        const provided = String(req.headers['x-api-passcode'] || '').trim();
+        if (!isValidPasscode(provided)) {
+          return res.status(401).json({
+            error: 'ต้องระบุรหัสผ่านสิทธิ์ใช้งาน AI (X-API-Passcode) ให้ถูกต้องก่อนเรียกใช้บริการ',
+            code: 'PASSCODE_REQUIRED',
+          });
+        }
+      }
+
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      const rate = await aiRateLimiter.check(clientIp);
+      res.setHeader('X-RateLimit-Limit', String(AI_RATE_LIMIT_MAX));
+      res.setHeader('X-RateLimit-Remaining', String(rate.remaining));
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        return res.status(429).json({
+          error: `เรียกใช้บริการ AI เกินอัตราที่กำหนด (${AI_RATE_LIMIT_MAX} ครั้ง/${Math.round(AI_RATE_LIMIT_WINDOW_MS / 1000)} วินาที) กรุณารอ ${rate.retryAfterSec} วินาทีแล้วลองใหม่`,
+          code: 'RATE_LIMITED',
+        });
+      }
+      return next();
+    })
+  );
+
+  app.get(
+    '/api/health',
+    asyncHandler(async (_req, res) => {
+      const [database, redis, queue] = await Promise.all([
+        checkDbHealth(),
+        checkRedisHealth(),
+        getQueueStats(),
+      ]);
+      res.json({
+        status: 'ok',
+        service: 'smart-soc-platform',
+        model: MODEL_NAME,
+        ai_configured: isAiConfigured(),
+        passcode_required: Boolean(API_ACCESS_PASSCODE),
+        auth: {
+          required: isAuthRequired(),
+          jwt_secret_configured: isJwtSecretConfigured(),
+        },
+        storage: {
+          backend: getStorageBackendName(),
+        },
+        worker: {
+          embedded: isEmbeddedWorkerEnabled(),
+          running: isWorkerRunning(),
+          queue,
+        },
+        integrations: {
+          sheets_configured: isGoogleSheetsConfigured(),
+          email_configured: isEmailProviderConfigured(),
+          email_sending_enabled: isEmailSendingEnabled(),
+        },
+        database,
+        redis,
+        cors_origins_count: ALLOWED_ORIGINS.size,
+        rate_limit: {
+          ai_max: AI_RATE_LIMIT_MAX,
+          api_max: API_RATE_LIMIT_MAX,
+          window_ms: AI_RATE_LIMIT_WINDOW_MS,
+        },
+        timestamp: new Date().toISOString(),
       });
-    }
-    return next();
-  });
-
-  app.get('/api/health', async (_req, res) => {
-    const [database, queue] = await Promise.all([checkDbHealth(), getQueueStats()]);
-    res.json({
-      status: 'ok',
-      service: 'smart-soc-platform',
-      model: MODEL_NAME,
-      ai_configured: isAiConfigured(),
-      passcode_required: Boolean(API_ACCESS_PASSCODE),
-      auth: {
-        required: isAuthRequired(),
-        jwt_secret_configured: isJwtSecretConfigured(),
-      },
-      storage: {
-        backend: getStorageBackendName(),
-      },
-      worker: {
-        embedded: isEmbeddedWorkerEnabled(),
-        running: isWorkerRunning(),
-        queue,
-      },
-      integrations: {
-        sheets_configured: isGoogleSheetsConfigured(),
-        email_configured: isEmailProviderConfigured(),
-        email_sending_enabled: isEmailSendingEnabled(),
-      },
-      database,
-      cors_origins_count: ALLOWED_ORIGINS.size,
-      rate_limit: { max: AI_RATE_LIMIT_MAX, window_ms: AI_RATE_LIMIT_WINDOW_MS },
-      timestamp: new Date().toISOString(),
-    });
-  });
+    })
+  );
 
   // Mount Backend Phase 2 Auth & Private File Storage APIs
   app.use('/api/auth', createAuthRouter());
@@ -355,6 +384,9 @@ async function createServer() {
       });
     }
   });
+
+  // Global Express 4 error middleware for all /api/* routes (never leaks stack traces)
+  app.use('/api', globalErrorMiddleware);
 
   // Mount Vite middleware in development, or serve dist/ in production
   if (!isProd) {

@@ -8,6 +8,8 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
 import { useUiLanguage } from '../lib/i18n';
@@ -31,6 +33,7 @@ export default function AdminReviewPage() {
     actions,
     glossary,
     activeUser,
+    storageMode,
     selectedCardId,
     setSelectedCardId,
     canAccessCard,
@@ -92,6 +95,8 @@ export default function AdminReviewPage() {
   );
 
   const [retranslating, setRetranslating] = useState(false);
+  const [signedImageUrl, setSignedImageUrl] = useState<string>('');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [banner, setBanner] = useState<{
     type: 'success' | 'error' | 'conflict';
     message: string;
@@ -113,7 +118,58 @@ export default function AdminReviewPage() {
 
   useEffect(() => {
     syncEditorFromCard(currentCard);
+    setSignedImageUrl('');
+    setLightboxOpen(false);
   }, [currentCard?.soc_id]);
+
+  // Fetch short-lived private signed URL for original SOC card photos when loaded from PostgreSQL
+  useEffect(() => {
+    if (
+      !currentCard ||
+      currentCard.image_data_url ||
+      !currentCard.file_id ||
+      storageMode !== 'postgres' ||
+      activeUser.role === 'executive'
+    ) {
+      return;
+    }
+    if (!/^FILE-\d{4}-[0-9A-F]{8}$/.test(currentCard.file_id)) return;
+    let cancelled = false;
+    const headers = getApiHeaders({
+      id: activeUser.id,
+      name: activeUser.name,
+      role: activeUser.role,
+      siteId: activeUser.siteId,
+    });
+    fetch(apiUrl(`/api/files/${encodeURIComponent(currentCard.file_id)}/signed-url`), {
+      headers,
+      credentials: 'include',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.signed_url) {
+          const resolved = data.signed_url.startsWith('http')
+            ? data.signed_url
+            : apiUrl(data.signed_url);
+          setSignedImageUrl(resolved);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentCard?.soc_id,
+    currentCard?.file_id,
+    currentCard?.image_data_url,
+    storageMode,
+    activeUser.id,
+    activeUser.name,
+    activeUser.role,
+    activeUser.siteId,
+  ]);
+
+  const effectiveImageUrl = currentCard?.image_data_url || signedImageUrl;
 
   const cardActions = useMemo(
     () => (currentCard ? actions.filter((a) => a.soc_id === currentCard.soc_id) : []),
@@ -147,7 +203,13 @@ export default function AdminReviewPage() {
     try {
       const res = await fetch(apiUrl('/api/ai/translate'), {
         method: 'POST',
-        headers: getApiHeaders(),
+        headers: getApiHeaders({
+          id: activeUser.id,
+          name: activeUser.name,
+          role: activeUser.role,
+          siteId: activeUser.siteId,
+        }),
+        credentials: 'include',
         body: JSON.stringify({
           confirmed_text: currentCard.confirmed_text || currentCard.raw_text,
           immediate_action: currentCard.immediate_action,
@@ -444,13 +506,27 @@ export default function AdminReviewPage() {
                     <span className="font-semibold text-slate-700">การจัดการทันที: </span>
                     {currentCard.immediate_action || 'รอชี้แจง'}
                   </div>
-                  {currentCard.image_data_url && (
-                    <img
-                      src={currentCard.image_data_url}
-                      alt={`ภาพต้นฉบับ ${currentCard.soc_id}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full max-h-44 object-contain rounded border border-slate-200 bg-white"
-                    />
+                  {effectiveImageUrl && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>ภาพต้นฉบับ (Private Storage)</span>
+                        <button
+                          type="button"
+                          onClick={() => setLightboxOpen(true)}
+                          className="inline-flex items-center gap-1 text-[#0F2942] font-medium hover:underline"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                          ขยายดูภาพเต็ม
+                        </button>
+                      </div>
+                      <img
+                        src={effectiveImageUrl}
+                        alt={`ภาพต้นฉบับ ${currentCard.soc_id}`}
+                        referrerPolicy="no-referrer"
+                        onClick={() => setLightboxOpen(true)}
+                        className="w-full max-h-44 object-contain rounded border border-slate-200 bg-white cursor-zoom-in"
+                      />
+                    </div>
                   )}
                 </div>
 
@@ -745,6 +821,41 @@ export default function AdminReviewPage() {
           </div>
         )}
       </div>
+
+      {/* Original Card Photo Lightbox Modal */}
+      {lightboxOpen && effectiveImageUrl && currentCard && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div
+            className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-[#0C1D30] text-white px-4 py-3 flex items-center justify-between text-xs">
+              <span className="font-mono font-semibold">
+                {currentCard.soc_id} — ภาพต้นฉบับบัตร SOC
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                className="p-1 text-slate-300 hover:text-white"
+                aria-label="ปิดภาพขยาย"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-100 max-h-[80vh] overflow-auto flex justify-center">
+              <img
+                src={effectiveImageUrl}
+                alt={`ภาพต้นฉบับขยาย ${currentCard.soc_id}`}
+                referrerPolicy="no-referrer"
+                className="max-w-full max-h-[74vh] object-contain rounded bg-white shadow-sm"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

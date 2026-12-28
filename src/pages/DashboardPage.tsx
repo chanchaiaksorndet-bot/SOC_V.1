@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  ClipboardCheck,
   Clock,
   EyeOff,
   Radio,
@@ -11,13 +12,14 @@ import {
 import { useSocStore } from '../context/SocStore';
 import { useUiLanguage } from '../lib/i18n';
 import RealtimeOpsDashboard from '../components/RealtimeOpsDashboard';
+import { PilotUatReadinessPanel } from '../components/dashboard/PilotUatReadinessPanel';
 import { SEVERITY_LEVELS, SSHE_CATEGORIES, type LanguageCode, type SeverityLevel } from '../types/soc';
 import { computeCER, formatThaiDateTime } from '../lib/cer';
 
 export default function DashboardPage() {
   const { t } = useUiLanguage();
   const { cards, actions, locations, events, activeUser, setRoute } = useSocStore();
-  const [activeTab, setActiveTab] = useState<'realtime' | 'sshe' | 'ai'>('realtime');
+  const [activeTab, setActiveTab] = useState<'realtime' | 'sshe' | 'ai' | 'uat'>('realtime');
   const [shiftFilter, setShiftFilter] = useState<'ALL' | 'Day' | 'Night'>('ALL');
 
   // Filter cards by site scope & shift (privacy: reporter names & photos are never exposed here)
@@ -215,6 +217,8 @@ export default function DashboardPage() {
               ? t.pages.dashboard.realtimeTitle
               : activeTab === 'sshe'
               ? t.pages.dashboard.ssheTitle
+              : activeTab === 'uat'
+              ? 'Pilot UAT & Go-Live Readiness'
               : t.pages.dashboard.aiTitle}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
@@ -276,6 +280,16 @@ export default function DashboardPage() {
             >
               <Activity className="w-3.5 h-3.5" />
               {t.pages.dashboard.tabAi}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('uat')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                activeTab === 'uat' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#D95D18]" />
+              Pilot UAT
             </button>
           </div>
         </div>
@@ -646,6 +660,19 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+      )}
+      {activeTab === 'uat' && (
+        <PilotUatReadinessPanel
+          overallCer={aiMetrics.overallCer}
+          ocrSampleCount={aiMetrics.ocrCount}
+          transPct={aiMetrics.transPct}
+          transTotal={aiMetrics.transTotal}
+          catPct={aiMetrics.catPct}
+          catTotal={aiMetrics.catTotal}
+          aiP95Sec={aiMetrics.aiP95Sec}
+          avgCostPerCard={aiMetrics.avgCostPerCard}
+          criticalCaughtCount={aiMetrics.criticalCaughtCount}
+        />
       )}
     </div>
   );

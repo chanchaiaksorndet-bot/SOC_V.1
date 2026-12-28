@@ -13,6 +13,7 @@ import {
   QUICK_IMMEDIATE_ACTIONS,
   speechLocaleForLanguage,
 } from './fieldTemplates.ts';
+import { evaluatePilotReadiness } from './uatReadiness.ts';
 
 test('computeCER returns 0% for identical Thai/EN/MS strings with whitespace normalization', () => {
   const r = computeCER('ยังไม่ได้เปลี่ยนสลิง  ที่ชำรุด', 'ยังไม่ได้เปลี่ยนสลิง ที่ชำรุด');
@@ -116,4 +117,62 @@ test('Field quick templates cover TH/EN/MS and preserve negation safety across l
   assert.equal(speechLocaleForLanguage('th'), 'th-TH');
   assert.equal(speechLocaleForLanguage('en'), 'en-US');
   assert.equal(speechLocaleForLanguage('ms'), 'ms-MY');
+});
+
+test('evaluatePilotReadiness accurately computes READY, CAUTION, and BLOCKED Go-Live verdicts', () => {
+  const ready = evaluatePilotReadiness({
+    overallCer: 3.2,
+    ocrSampleCount: 150,
+    transPct: 97.5,
+    transTotal: 120,
+    catPct: 92.0,
+    catTotal: 120,
+    aiP95Sec: 8.4,
+    avgCostPerCard: 0.45,
+    criticalCaughtCount: 4,
+    dbConnected: true,
+    redisConnected: true,
+    aiConfigured: true,
+    jwtSecretConfigured: true,
+    drCheckPassed: true,
+  });
+  assert.equal(ready.verdict, 'READY');
+  assert.equal(ready.passedCount, 6);
+  assert.equal(ready.readinessPct, 100);
+
+  const caution = evaluatePilotReadiness({
+    overallCer: 6.5,
+    ocrSampleCount: 20,
+    transPct: 98,
+    transTotal: 20,
+    catPct: 91,
+    catTotal: 20,
+    aiP95Sec: 10,
+    avgCostPerCard: 0.5,
+    criticalCaughtCount: 1,
+    dbConnected: true,
+    redisConnected: false,
+    aiConfigured: true,
+    jwtSecretConfigured: false,
+    drCheckPassed: null,
+  });
+  assert.equal(caution.verdict, 'CAUTION');
+
+  const blocked = evaluatePilotReadiness({
+    overallCer: 2.0,
+    ocrSampleCount: 50,
+    transPct: 98,
+    transTotal: 50,
+    catPct: 95,
+    catTotal: 50,
+    aiP95Sec: 6,
+    avgCostPerCard: 0.3,
+    criticalCaughtCount: 0,
+    dbConnected: false,
+    redisConnected: false,
+    aiConfigured: false,
+    jwtSecretConfigured: false,
+    drCheckPassed: false,
+  });
+  assert.equal(blocked.verdict, 'BLOCKED');
 });

@@ -96,6 +96,11 @@ export interface ApiHealthInfo {
   storage?: {
     backend: 's3' | 'local_private';
   };
+  integrations?: {
+    sheets_configured: boolean;
+    email_configured: boolean;
+    email_sending_enabled: boolean;
+  };
   database?: {
     configured: boolean;
     connected: boolean;

@@ -230,64 +230,68 @@ export async function ensureDatabaseReady(): Promise<void> {
     ]);
   }
 
-  // Seed pilot dataset automatically only on a fresh empty database
-  const existingLocs = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(locations);
+  // Seed pilot dataset automatically only on a fresh empty database,
+  // or idempotently top-up SOC Cards & Actions to 200 mockup records when below 200.
+  const [existingLocs, existingCardsCount] = await Promise.all([
+    db.select({ count: sql<number>`count(*)::int` }).from(locations),
+    db.select({ count: sql<number>`count(*)::int` }).from(socCards),
+  ]);
 
-  if ((existingLocs[0]?.count ?? 0) > 0) {
+  if ((existingLocs[0]?.count ?? 0) > 0 && (existingCardsCount[0]?.count ?? 0) >= 200) {
     return;
   }
 
-  await db
-    .insert(locations)
-    .values(
-      INITIAL_LOCATIONS.map((l) => ({
-        id: l.id,
-        siteId: l.siteId,
-        zoneGroup: l.zoneGroup,
-        subAreaTh: l.subAreaTh,
-        subAreaEn: l.subAreaEn,
-        subAreaMs: l.subAreaMs,
-        code: l.code,
-      }))
-    )
-    .onConflictDoNothing();
+  if ((existingLocs[0]?.count ?? 0) === 0) {
+    await db
+      .insert(locations)
+      .values(
+        INITIAL_LOCATIONS.map((l) => ({
+          id: l.id,
+          siteId: l.siteId,
+          zoneGroup: l.zoneGroup,
+          subAreaTh: l.subAreaTh,
+          subAreaEn: l.subAreaEn,
+          subAreaMs: l.subAreaMs,
+          code: l.code,
+        }))
+      )
+      .onConflictDoNothing();
 
-  await db
-    .insert(glossaryTerms)
-    .values(
-      INITIAL_GLOSSARY.map((g) => ({
-        id: g.id,
-        term: g.term,
-        th: g.th,
-        en: g.en,
-        ms: g.ms,
-        context: g.context,
-        approvedBy: g.approvedBy,
-      }))
-    )
-    .onConflictDoNothing();
+    await db
+      .insert(glossaryTerms)
+      .values(
+        INITIAL_GLOSSARY.map((g) => ({
+          id: g.id,
+          term: g.term,
+          th: g.th,
+          en: g.en,
+          ms: g.ms,
+          context: g.context,
+          approvedBy: g.approvedBy,
+        }))
+      )
+      .onConflictDoNothing();
 
-  await db
-    .insert(recipients)
-    .values(
-      INITIAL_RECIPIENTS.map((r) => ({
-        id: r.id,
-        name: r.name,
-        role: r.role,
-        email: r.email,
-        siteId: r.site_id,
-        cadences: r.cadences,
-      }))
-    )
-    .onConflictDoNothing();
+    await db
+      .insert(recipients)
+      .values(
+        INITIAL_RECIPIENTS.map((r) => ({
+          id: r.id,
+          name: r.name,
+          role: r.role,
+          email: r.email,
+          siteId: r.site_id,
+          cadences: r.cadences,
+        }))
+      )
+      .onConflictDoNothing();
+  }
 
   const initialCards = buildInitialCards();
-  for (const c of initialCards) {
-    const inserted = await db
-      .insert(socCards)
-      .values({
+  const insertedCards = await db
+    .insert(socCards)
+    .values(
+      initialCards.map((c) => ({
         socId: c.soc_id,
         clientId: c.client_id,
         siteId: c.site_id,
@@ -331,12 +335,16 @@ export async function ensureDatabaseReady(): Promise<void> {
         syncedAt: c.synced_at ? new Date(c.synced_at) : null,
         syncAttempts: c.sync_attempts,
         syncError: c.sync_error ?? null,
-      })
-      .onConflictDoNothing()
-      .returning({ socId: socCards.socId });
+      }))
+    )
+    .onConflictDoNothing()
+    .returning({ socId: socCards.socId });
 
-    if (inserted.length > 0 && c.history.length > 0) {
-      await db.insert(socRevisions).values(
+  if (insertedCards.length > 0) {
+    const newlyInsertedIds = new Set(insertedCards.map((r) => r.socId));
+    const revValues = initialCards
+      .filter((c) => newlyInsertedIds.has(c.soc_id))
+      .flatMap((c) =>
         c.history.map((h) => ({
           socId: c.soc_id,
           revision: h.revision,
@@ -346,6 +354,8 @@ export async function ensureDatabaseReady(): Promise<void> {
           timestamp: new Date(h.timestamp),
         }))
       );
+    if (revValues.length > 0) {
+      await db.insert(socRevisions).values(revValues);
     }
   }
 
@@ -366,46 +376,48 @@ export async function ensureDatabaseReady(): Promise<void> {
     )
     .onConflictDoNothing();
 
-  const initialReports = buildInitialReports();
-  await db
-    .insert(reportPackages)
-    .values(
-      initialReports.map((r) => ({
-        reportId: r.report_id,
-        cadence: r.cadence,
-        siteId: r.site_id,
-        periodLabel: r.period_label,
-        reportVersion: r.report_version,
-        includedSocIds: r.included_soc_ids,
-        recipientList: r.recipient_list,
-        summaryNote: r.summary_note,
-        includePdfAttachment: r.include_pdf_attachment,
-        status: r.status,
-        approvalHash: r.approval_hash ?? null,
-        approvedBy: r.approved_by ?? null,
-        approvedAt: r.approved_at ? new Date(r.approved_at) : null,
-        sentAt: r.sent_at ? new Date(r.sent_at) : null,
-        providerId: r.provider_id ?? null,
-        providerStatus: r.provider_status ?? null,
-      }))
-    )
-    .onConflictDoNothing();
+  if ((existingLocs[0]?.count ?? 0) === 0) {
+    const initialReports = buildInitialReports();
+    await db
+      .insert(reportPackages)
+      .values(
+        initialReports.map((r) => ({
+          reportId: r.report_id,
+          cadence: r.cadence,
+          siteId: r.site_id,
+          periodLabel: r.period_label,
+          reportVersion: r.report_version,
+          includedSocIds: r.included_soc_ids,
+          recipientList: r.recipient_list,
+          summaryNote: r.summary_note,
+          includePdfAttachment: r.include_pdf_attachment,
+          status: r.status,
+          approvalHash: r.approval_hash ?? null,
+          approvedBy: r.approved_by ?? null,
+          approvedAt: r.approved_at ? new Date(r.approved_at) : null,
+          sentAt: r.sent_at ? new Date(r.sent_at) : null,
+          providerId: r.provider_id ?? null,
+          providerStatus: r.provider_status ?? null,
+        }))
+      )
+      .onConflictDoNothing();
 
-  await db
-    .insert(systemEvents)
-    .values(
-      INITIAL_EVENTS.map((e) => ({
-        eventId: e.event_id,
-        actor: e.actor,
-        eventTime: new Date(e.event_time),
-        eventType: e.event_type,
-        socId: e.soc_id ?? null,
-        durationMs: e.duration_ms,
-        costThb: String(e.cost_thb),
-        errorCode: e.error_code ?? null,
-      }))
-    )
-    .onConflictDoNothing();
+    await db
+      .insert(systemEvents)
+      .values(
+        INITIAL_EVENTS.map((e) => ({
+          eventId: e.event_id,
+          actor: e.actor,
+          eventTime: new Date(e.event_time),
+          eventType: e.event_type,
+          socId: e.soc_id ?? null,
+          durationMs: e.duration_ms,
+          costThb: String(e.cost_thb),
+          errorCode: e.error_code ?? null,
+        }))
+      )
+      .onConflictDoNothing();
+  }
 
-  console.log('PostgreSQL migrations applied and initial 32-card pilot dataset seeded.');
+  console.log(`PostgreSQL migrations applied and ${initialCards.length}-card dataset synced (${insertedCards.length} newly added).`);
 }

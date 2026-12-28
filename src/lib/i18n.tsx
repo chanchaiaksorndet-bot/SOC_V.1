@@ -324,7 +324,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
       adminSettings: {
         title: 'ตั้งค่าระบบ คลังศัพท์ SSHE พื้นที่ และสิทธิ์บัญชี',
         subtitle: 'สิทธิ์ดูแลบัญชีไม่ให้สิทธิ์อ่านข้อความบัตรทุกใบโดยอัตโนมัติ · การเพิ่มคลังศัพท์จะมีผลทันทีกับ Gemini AI OCR และ Translation',
-        resetDemoBtn: 'รีเซ็ตชุดสาธิต 30 ใบ',
+        resetDemoBtn: 'รีเซ็ตชุดสาธิต 200 ใบ',
         tabGlossary: 'คลังศัพท์ SSHE',
         tabLocations: 'พื้นที่แท่น',
         tabRecipients: 'ผู้รับรายงาน',
@@ -469,7 +469,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
       adminSettings: {
         title: 'System Settings, SSHE Glossary, Locations & Accounts',
         subtitle: 'Separation of duties applies · New glossary entries immediately guide Gemini AI OCR & Translation',
-        resetDemoBtn: 'Reset 30 Demo Cards',
+        resetDemoBtn: 'Reset 200 Demo Cards',
         tabGlossary: 'SSHE Glossary',
         tabLocations: 'Rig Locations',
         tabRecipients: 'Report Recipients',
@@ -614,7 +614,7 @@ const DICTIONARIES: Record<UiLanguage, UiDictionary> = {
       adminSettings: {
         title: 'システム設定・SSHE用語集・エリア・アカウント管理',
         subtitle: '権限分離を厳守 · 追加した用語はGemini AI OCRおよび翻訳に即時反映されます',
-        resetDemoBtn: 'デモデータ30件を初期化',
+        resetDemoBtn: 'デモデータ200件を初期化',
         tabGlossary: 'SSHE用語集',
         tabLocations: 'リグエリア',
         tabRecipients: 'レポート宛先',

@@ -1,13 +1,17 @@
 import type {
   ActionItem,
+  CardStatus,
   DemoUser,
   GlossaryEntry,
+  InputMethod,
+  LanguageCode,
   LocationNode,
   RecipientContact,
   ReportPackage,
   SOCCard,
   SSHECategory,
   SeverityLevel,
+  ShiftCode,
   SystemEventLog,
 } from '../types/soc';
 import { computeOffshoreReportDate, computeReportApprovalHash, detectNegationTerms } from '../lib/cer';
@@ -840,7 +844,7 @@ const SEED_SPECS: RawSeedSpec[] = [
   },
 ];
 
-export function buildInitialCards(): SOCCard[] {
+function buildBaseSeedCards(): SOCCard[] {
   const baseDate = new Date('2026-12-26T00:00:00.000Z');
   return SEED_SPECS.map((s) => {
     const dt = new Date(baseDate.getTime() - s.dayOffset * 86400_000);
@@ -921,6 +925,256 @@ export function buildInitialCards(): SOCCard[] {
   });
 }
 
+const EXTRA_OBSERVATION_TEMPLATES: Array<{
+  lang: LanguageCode;
+  cat: SSHECategory;
+  sev: SeverityLevel;
+  raw: string;
+  en: string;
+  actionTh: string;
+  actionEn: string;
+}> = [
+  {
+    lang: 'th',
+    cat: 'Lifting & Rigging',
+    sev: 'High',
+    raw: 'ยังไม่ได้ติดแท็กสีประจำไตรมาสบนสะเก็น 12 ตัน บริเวณ Pipe Deck ฝั่งตะวันออก',
+    en: 'The 12-ton shackle at East Pipe Deck has not yet been fitted with its quarterly color code tag.',
+    actionTh: 'กักกันอุปกรณ์และแจ้ง Rigging Foreman ตรวจสอบ',
+    actionEn: 'Quarantined shackle and notified Rigging Foreman for inspection.',
+  },
+  {
+    lang: 'th',
+    cat: 'Equipment Integrity',
+    sev: 'Medium',
+    raw: 'เกจวัดแรงดันสายลมบริเวณ Mud Pump #2 หน้าปัดร้าว อ่านค่าไม่ชัดเจน',
+    en: 'Air pressure gauge glass near Mud Pump #2 is cracked and difficult to read.',
+    actionTh: 'ติดป้ายแจ้งซ่อมและแจ้งช่างเครื่องกลเปลี่ยนใหม่',
+    actionEn: 'Tagged defective gauge and raised maintenance work order.',
+  },
+  {
+    lang: 'en',
+    cat: 'Working at Height',
+    sev: 'High',
+    raw: 'Self-retracting lifeline (SRL) near Derrick Monkey Board has not yet passed monthly inspection.',
+    en: 'Self-retracting lifeline (SRL) near Derrick Monkey Board has not yet passed monthly inspection.',
+    actionTh: 'หยุดใช้งานชั่วคราวและนำชุดสำรองที่ผ่านตรวจมาใช้แทน',
+    actionEn: 'Removed SRL from service and replaced with certified backup unit.',
+  },
+  {
+    lang: 'ms',
+    cat: 'Housekeeping & Slips',
+    sev: 'Medium',
+    raw: 'Tumpahan cecair penyejuk di laluan bilik enjin belum dibersihkan sepenuhnya.',
+    en: 'Coolant spill along the engine room walkway has not yet been fully cleaned.',
+    actionTh: 'วางแผ่นซับน้ำมันและกั้นกรวยเตือนพื้นลื่น',
+    actionEn: 'Deployed absorbent pads and placed wet-floor warning cones.',
+  },
+  {
+    lang: 'en',
+    cat: 'Dropped Objects',
+    sev: 'Critical',
+    raw: 'Secondary retention wire on overhead floodlight above Drill Floor is disconnected.',
+    en: 'Secondary retention wire on overhead floodlight above Drill Floor is disconnected.',
+    actionTh: 'กั้นพื้นที่ห้ามเข้าด้านล่างและแจ้งช่างไฟฟ้าเข้ายึดสายคล้องทันที',
+    actionEn: 'Barricaded drop zone below and dispatched electrician to secure safety wire immediately.',
+  },
+  {
+    lang: 'th',
+    cat: 'Permit & LOTO',
+    sev: 'Critical',
+    raw: 'ใบอนุญาตทำงานร้อน (PTW Hot Work) ยังไม่ได้วัดค่าก๊าซรอบใหม่ครบทุก 4 ชั่วโมง',
+    en: 'Hot Work PTW gas test re-validation has not yet been recorded at the 4-hour interval.',
+    actionTh: 'หยุดงานเชื่อมชั่วคราวและเรียก Authorized Gas Tester วัดค่าใหม่ทันที',
+    actionEn: 'Paused hot work and called Authorized Gas Tester for immediate re-test.',
+  },
+  {
+    lang: 'ms',
+    cat: 'PPE & Behavior',
+    sev: 'High',
+    raw: 'Pekerja kontraktor tidak memakai pelindung muka semasa mencampur bahan kimia lumpur.',
+    en: 'Contractor personnel did not wear a face shield while mixing mud chemicals.',
+    actionTh: 'หยุดงานตักเตือนเชิงบวกและให้สวม Face Shield ครบก่อนทำงานต่อ',
+    actionEn: 'Conducted positive safety intervention; contractor donned face shield before resuming.',
+  },
+  {
+    lang: 'en',
+    cat: 'Positive Observation',
+    sev: 'Low',
+    raw: 'Banksman stopped lifting operation immediately when supply vessel rolled beyond safe heave limit.',
+    en: 'Banksman stopped lifting operation immediately when supply vessel rolled beyond safe heave limit.',
+    actionTh: 'กล่าวชื่นชมและแชร์เป็นตัวอย่าง Stop Work Authority ในประชุมกะ',
+    actionEn: 'Recognized crew and shared Stop Work Authority example during shift handover.',
+  },
+  {
+    lang: 'th',
+    cat: 'Positive Observation',
+    sev: 'Low',
+    raw: 'ทีม Deck Crew ตรวจสอบสลิงและสะเก็นครบทุกชิ้นก่อนขนย้ายท่อ Casing',
+    en: 'Deck crew thoroughly inspected all lifting slings and shackles prior to casing transfer.',
+    actionTh: 'บันทึกเป็นแบบอย่างพฤติกรรมความปลอดภัยดีเยี่ยม',
+    actionEn: 'Logged as exemplary proactive safety behavior.',
+  },
+  {
+    lang: 'ms',
+    cat: 'Equipment Integrity',
+    sev: 'High',
+    raw: 'Hos hidraulik di kren timur menunjukkan tanda kebocoran kecil pada penyambung.',
+    en: 'Hydraulic hose on the East Crane exhibits a minor weep at the swivel fitting.',
+    actionTh: 'แจ้ง Crane Mechanic ตรวจสอบและเปลี่ยนซีลก่อนยกของหนัก',
+    actionEn: 'Notified Crane Mechanic to inspect and replace fitting seal before heavy lift.',
+  },
+  {
+    lang: 'en',
+    cat: 'Housekeeping & Slips',
+    sev: 'Low',
+    raw: 'Empty chemical sacks stacked neatly in designated waste skip at Mud Pit area.',
+    en: 'Empty chemical sacks stacked neatly in designated waste skip at Mud Pit area.',
+    actionTh: 'จัดเก็บฝาปิดถังขยะเรียบร้อย',
+    actionEn: 'Secured waste skip cover neatly.',
+  },
+  {
+    lang: 'th',
+    cat: 'Working at Height',
+    sev: 'Medium',
+    raw: 'ป้ายตรวจรับรองนั่งร้าน (Scafftag) บริเวณ Shale Shaker สีซีดอ่านวันที่ลำบาก',
+    en: 'Scaffolding inspection tag (Scafftag) at the Shale Shaker is faded and hard to read.',
+    actionTh: 'แจ้ง Scaffolding Inspector เขียนป้ายรับรองใหม่ให้ชัดเจน',
+    actionEn: 'Requested Scaffolding Inspector to issue a fresh legible inspection tag.',
+  },
+];
+
+const EXTRA_CREW_NAMES = [
+  'สมชาย ใจดี (Rig Crew)',
+  'ประเสริฐ ทองคำ (Roustabout)',
+  'สุรชัย มั่นคง (Derrickman)',
+  'David Miller (Assistant Driller)',
+  'James Carter (Crane Operator)',
+  'Mohd Faizal (Deck Crew)',
+  'Hafiz Rahman (Mud Operator)',
+  'ณัฐพล ศรีวิชัย (Mechanic)',
+];
+
+function generateAdditionalSeedCards(): SOCCard[] {
+  const mm434Locations = [
+    'LOC-A-DR01',
+    'LOC-A-DR02',
+    'LOC-A-PD01',
+    'LOC-A-MP01',
+    'LOC-A-LQ01',
+    'LOC-A-HD01',
+    'LOC-A-LB01',
+    'LOC-A-CR01',
+    'LOC-A-SV01',
+    'LOC-A-SV02',
+  ];
+  const inputs: InputMethod[] = ['photo', 'handwriting', 'smart_form', 'pdf'];
+  const baseDate = new Date('2026-12-27T00:00:00.000Z');
+  const extras: SOCCard[] = [];
+
+  // Deterministic pseudo-random generator for stable 200-card mockup dataset
+  let s = 4342026;
+  const nextRand = () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+
+  for (let idNum = 33; idNum <= 200; idNum++) {
+    const tpl = EXTRA_OBSERVATION_TEMPLATES[Math.floor(nextRand() * EXTRA_OBSERVATION_TEMPLATES.length)];
+    const isBravo = nextRand() < 0.14;
+    const siteId = isBravo ? 'RIG-BRAVO' : 'MM-434';
+    const locId = isBravo
+      ? 'LOC-B-DR01'
+      : mm434Locations[Math.floor(nextRand() * mm434Locations.length)];
+    const shift: ShiftCode = nextRand() < 0.56 ? 'Day' : 'Night';
+    const dayOffset = Math.floor(nextRand() * 26); // Dec 1..27, 2026
+    const hourUtc = shift === 'Day' ? 1 + Math.floor(nextRand() * 10) : 13 + Math.floor(nextRand() * 9);
+    const dt = new Date(baseDate.getTime() - dayOffset * 86400_000);
+    dt.setUTCHours(hourUtc, (idNum * 11) % 60, 0, 0);
+    const iso = dt.toISOString();
+    const reportDate = computeOffshoreReportDate(iso, shift);
+    const socId = `SOC-2612-${String(idNum).padStart(4, '0')}`;
+    const input = inputs[idNum % inputs.length];
+
+    // ~155 of 168 extra cards approved, ~8 pending review, ~3 pending confirm, ~2 returned
+    let status: CardStatus = '06_approved';
+    if (idNum > 197) status = '05_returned';
+    else if (idNum > 194) status = '03_pending_confirm';
+    else if (idNum > 186) status = '04_pending_review';
+    else if (idNum % 3 === 0) status = '07_report_approved';
+
+    const isApproved = status === '06_approved' || status === '07_report_approved';
+    const authorName = isBravo
+      ? 'Ahmad Razak (Rig Bravo Crew)'
+      : EXTRA_CREW_NAMES[idNum % EXTRA_CREW_NAMES.length];
+    const authorId = isBravo ? 'usr-crew-bravo' : idNum % 5 === 0 ? 'usr-crew-01' : `usr-seed-${(idNum % 24) + 10}`;
+
+    extras.push({
+      soc_id: socId,
+      client_id: `cli-seed-${String(idNum).padStart(4, '0')}`,
+      site_id: siteId,
+      location_id: locId,
+      shift,
+      report_date: reportDate,
+      observed_at: iso,
+      submitted_at: iso,
+      author_id: authorId,
+      author_name: authorName,
+      language: tpl.lang,
+      input_method: input,
+      status,
+      file_id: input !== 'smart_form' ? `FILE-${socId}` : undefined,
+      file_count: input === 'smart_form' ? 0 : 1,
+      raw_text: tpl.raw,
+      confirmed_text: tpl.raw,
+      immediate_action: tpl.actionTh,
+      model_version: 'gemini-2.5-flash',
+      illegible_flag: false,
+      needs_human_transcribe: false,
+      blur_warning: false,
+      translation_draft: tpl.en,
+      immediate_action_en: tpl.actionEn,
+      approved_en: isApproved ? tpl.en : '',
+      suggested_category: tpl.cat,
+      category: isApproved ? tpl.cat : undefined,
+      suggested_severity: tpl.sev,
+      severity: isApproved ? tpl.sev : undefined,
+      revision: isApproved || status === '05_returned' ? 2 : 1,
+      reviewer_id: isApproved ? 'usr-sshe-01' : undefined,
+      reviewer_name: isApproved ? 'Chanchai Aksorndet HSE Team Lead' : undefined,
+      reviewed_at: isApproved ? new Date(dt.getTime() + 38 * 60_000).toISOString() : undefined,
+      return_reason: status === '05_returned' ? 'กรุณาระบุเลขอุปกรณ์และพิกัดย่อยให้ชัดเจนขึ้น' : undefined,
+      return_field: status === '05_returned' ? 'รายละเอียดตำแหน่ง/อุปกรณ์' : undefined,
+      negation_alert: detectNegationTerms(tpl.raw),
+      ai_translation_accurate: isApproved ? idNum % 19 !== 0 : undefined,
+      ai_category_accurate: isApproved ? idNum % 14 !== 0 : undefined,
+      critical_error_caught: isApproved ? idNum % 37 === 0 : undefined,
+      sync_status: isApproved ? 'synced' : 'not_queued',
+      synced_at: isApproved ? new Date(dt.getTime() + 42 * 60_000).toISOString() : undefined,
+      sync_attempts: isApproved ? 1 : 0,
+      history: [
+        { revision: 1, actor: authorName, action: 'created', timestamp: iso, note: `สร้างบัตรผ่าน ${input}` },
+        ...(isApproved
+          ? [
+              {
+                revision: 2,
+                actor: 'Chanchai Aksorndet HSE Team Lead',
+                action: 'approved' as const,
+                timestamp: new Date(dt.getTime() + 38 * 60_000).toISOString(),
+                note: 'รับรองรายงานภาษาอังกฤษและส่งเข้าคิวซิงก์ Google Sheets',
+              },
+            ]
+          : []),
+      ],
+    });
+  }
+  return extras;
+}
+
+export function buildInitialCards(): SOCCard[] {
+  return [...buildBaseSeedCards(), ...generateAdditionalSeedCards()];
+}
+
 export const INITIAL_ACTIONS: ActionItem[] = [
   {
     action_id: 'ACT-2612-001',
@@ -974,6 +1228,41 @@ export const INITIAL_ACTIONS: ActionItem[] = [
     due_date: '2026-12-25', // Overdue!
     status: 'Open',
   },
+  ...Array.from({ length: 34 }, (_, idx): ActionItem => {
+    const num = 7 + idx;
+    const socNum = 33 + idx * 4;
+    const owners = [
+      'Deck Foreman (MM-434)',
+      'Rig Mechanic Lead',
+      'Chief Electrician',
+      'Night Toolpusher',
+      'Supply Vessel Chief Mate',
+      'Utility Mechanic',
+    ];
+    const descs = [
+      'ตรวจสอบและเปลี่ยนสะเก็น/สลิงที่ชำรุดพร้อมติดรหัสสีประจำไตรมาส',
+      'ยึดสายคล้องนิรภัย DROPS และตรวจขันโบลต์โคมไฟส่องสว่างทั้งหมด',
+      'ทดสอบแรงดันจุดล้างตาฉุกเฉินและบันทึกผลลงใบตรวจประจำสัปดาห์',
+      'ทำความสะอาดคราบน้ำมันและตรวจขันข้อต่อสายไฮดรอลิกใหม่',
+      'ทบทวนขั้นตอนลงนาม PTW Hot Work และวัดค่าก๊าซรอบใหม่กับทีมกะ',
+      'เปลี่ยนป้าย Scafftag และตรวจสอบราวกั้นตกนั่งร้านทั้งหมด',
+    ];
+    const statuses: ActionItem['status'][] = ['Closed', 'Closed', 'Open', 'In Progress', 'Pending Verify'];
+    const st = statuses[idx % statuses.length];
+    const day = Math.min(28, 8 + (idx % 20));
+    const dueDate = `2026-12-${String(day).padStart(2, '0')}`;
+    return {
+      action_id: `ACT-2612-${String(num).padStart(3, '0')}`,
+      soc_id: `SOC-2612-${String(socNum).padStart(4, '0')}`,
+      description: descs[idx % descs.length],
+      owner: owners[idx % owners.length],
+      due_date: dueDate,
+      status: st,
+      evidence: st === 'Closed' || st === 'Pending Verify' ? 'แนบภาพถ่ายหลังแก้ไขและผ่านการตรวจหน้างานแล้ว' : undefined,
+      verified_by: st === 'Closed' ? 'Chanchai Aksorndet HSE Team Lead' : undefined,
+      verified_at: st === 'Closed' ? `2026-12-${String(Math.min(27, day)).padStart(2, '0')}T08:30:00.000Z` : undefined,
+    };
+  }),
 ];
 
 export function buildInitialReports(): ReportPackage[] {

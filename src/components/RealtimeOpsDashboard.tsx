@@ -23,10 +23,22 @@ import {
   X,
 } from 'lucide-react';
 import { useSocStore } from '../context/SocStore';
-import { apiUrl, getApiHeaders } from '../lib/api';
+import { apiUrl, fetchApiHealth, getApiHeaders, type ApiHealthInfo } from '../lib/api';
+import {
+  computeDefaultPeriodLabel,
+  openPrintableDailyReport,
+} from '../lib/dailyReportPrint';
 import { useUiLanguage } from '../lib/i18n';
 import { CreateOpsRecordModal } from './dashboard/CreateOpsRecordModal';
+import {
+  DailyReportActionModal,
+  type DailyReportModalMode,
+} from './dashboard/DailyReportActionModal';
 import { RecordInspectorDrawer } from './dashboard/RecordInspectorDrawer';
+import {
+  ReportActionsMenu,
+  type ReportActionType,
+} from './dashboard/ReportActionsMenu';
 import {
   EMPTY_FILTERS,
   LABELS,
@@ -74,6 +86,19 @@ export default function RealtimeOpsDashboard({
   const [createModal, setCreateModal] = useState<'ptw' | 'audit' | null>(null);
   const [crudBusy, setCrudBusy] = useState(false);
   const [crudNotice, setCrudNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  // Daily Report Actions state (Create / Print PDF / Print & Email / Save to DB)
+  const [reportModalMode, setReportModalMode] = useState<DailyReportModalMode | null>(null);
+  const [apiHealth, setApiHealth] = useState<ApiHealthInfo | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchApiHealth().then((info) => {
+      if (active && info) setApiHealth(info);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [ptwForm, setPtwForm] = useState({
     permit_type: 'Hot Work',
     site_id: 'MM-434',
@@ -810,16 +835,60 @@ export default function RealtimeOpsDashboard({
             )}
           </div>
 
-          {activeChips.length > 0 && (
-            <button
-              type="button"
-              onClick={clearAllFilters}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700"
-            >
-              <RotateCcw className="w-3 h-3" />
-              {L.clearAll} ({activeChips.length})
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <ReportActionsMenu
+              role={activeUser.role}
+              emailConfigured={Boolean(apiHealth?.integrations?.email_configured)}
+              emailSendingEnabled={Boolean(apiHealth?.integrations?.email_sending_enabled)}
+              disabled={!data}
+              onSelect={(action: ReportActionType) => {
+                if (action === 'print') {
+                  const res = openPrintableDailyReport({
+                    periodLabel: computeDefaultPeriodLabel({
+                      site: siteFilter,
+                      shift: shiftFilter,
+                      dateFrom: filters.dateFrom,
+                      dateTo: filters.dateTo,
+                      selectedDate: filters.selectedDate,
+                    }),
+                    generatedBy: activeUser.name,
+                    statusLabel: 'Live Dashboard Preview',
+                    lang: uiLang,
+                    filters: {
+                      site: siteFilter,
+                      shift: shiftFilter,
+                      dateFrom: filters.dateFrom,
+                      dateTo: filters.dateTo,
+                      selectedDate: filters.selectedDate,
+                      severity: filters.severity,
+                      highRiskOnly,
+                      activeChipLabels: activeChips.map((c) => c.label),
+                    },
+                    socRows: crossFiltered.soc,
+                    ptwRows: crossFiltered.ptw,
+                    socPendingRows: crossFiltered.socPending,
+                    auditRows: crossFiltered.auditList,
+                  });
+                  if (!res.ok) {
+                    setCrudNotice({ type: 'error', text: res.error });
+                  }
+                  return;
+                }
+                setReportModalMode(action);
+              }}
+            />
+
+            {activeChips.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-xs font-semibold text-red-700"
+              >
+                <RotateCcw className="w-3 h-3" />
+                {L.clearAll} ({activeChips.length})
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Active Cross-Filter Chips or Power BI Usage Hint */}
@@ -1742,6 +1811,28 @@ export default function RealtimeOpsDashboard({
           onUpdateStatus={(kind, id, status) => void handleUpdateRecordStatus(kind, id, status)}
         />
       )}
+
+      {/* Daily Report Actions Modal (Create / Save / Print & Email) */}
+      <DailyReportActionModal
+        mode={reportModalMode}
+        onClose={() => setReportModalMode(null)}
+        filters={{
+          site: siteFilter,
+          shift: shiftFilter,
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          selectedDate: filters.selectedDate,
+          severity: filters.severity,
+          highRiskOnly,
+          activeChipLabels: activeChips.map((c) => c.label),
+        }}
+        socRows={crossFiltered.soc}
+        ptwRows={crossFiltered.ptw}
+        socPendingRows={crossFiltered.socPending}
+        auditRows={crossFiltered.auditList}
+        health={apiHealth}
+        onCompleted={(notice) => setCrudNotice(notice)}
+      />
 
       {/* P2 Create PTW / Audit Modal */}
       {createModal && (

@@ -245,9 +245,6 @@ export function createReportsRouter(): Router {
     if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
       return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้', code: 'RBAC_FORBIDDEN' });
     }
-    if (actor.siteId !== 'ALL' && existing.siteId !== actor.siteId) {
-      return res.status(403).json({ error: '403 Forbidden: ขอบเขตแท่นไม่ตรงกับรายงานนี้' });
-    }
     if (existing.includedSocIds.length === 0 || existing.recipientList.length === 0) {
       return res.status(400).json({ error: 'ต้องมีบัตรอย่างน้อย 1 ใบและผู้รับอย่างน้อย 1 รายชื่อ' });
     }

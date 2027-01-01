@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Thai", "Noto Sans JP", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Medco Executive Light Design Tokens */
+  /* Medco Executive Light & Control Room Dark Design Tokens */
   --color-medco-blue: #005CA9;
   --color-medco-blue-hover: #004A88;
   --color-medco-blue-soft: #EDF5FC;
@@ -21,6 +23,14 @@
   --medco-border-hairline: rgba(15, 23, 42, 0.065);
 }
 
+.dark {
+  --medco-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --medco-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px -10px rgba(0, 0, 0, 0.65);
+  --medco-shadow-elevated: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 20px 44px -16px rgba(0, 0, 0, 0.78);
+  --medco-shadow-cta: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px -4px rgba(14, 130, 224, 0.42);
+  --medco-border-hairline: rgba(255, 255, 255, 0.08);
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
@@ -31,12 +41,25 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  html.dark {
+    background-color: #060D18;
+    color: #E6EDF7;
+  }
+
   body {
     background-color: #F6F8FB;
     background-image:
       radial-gradient(ellipse 80% 420px at 50% -120px, rgba(0, 92, 169, 0.055), transparent 70%),
       radial-gradient(ellipse 40% 300px at 95% 0%, rgba(56, 152, 236, 0.035), transparent 65%);
     background-attachment: fixed;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  html.dark body {
+    background-color: #060D18;
+    background-image:
+      radial-gradient(ellipse 75% 420px at 50% -120px, rgba(0, 108, 196, 0.22), transparent 70%),
+      radial-gradient(ellipse 45% 320px at 95% 5%, rgba(56, 189, 248, 0.1), transparent 65%);
   }
 
   .tabular-nums {
@@ -44,12 +67,17 @@
   }
 }
 
-/* Executive Light Surface Elevation */
+/* Executive Light & Control Room Dark Surface Elevation */
 @layer components {
   .medco-surface {
     background-color: #FFFFFF;
     border: 1px solid var(--medco-border-hairline);
     box-shadow: var(--medco-shadow-card);
+  }
+
+  html.dark .medco-surface {
+    background-color: rgba(12, 22, 38, 0.88);
+    backdrop-filter: blur(12px);
   }
 
   .medco-btn-primary {
@@ -59,9 +87,13 @@
     transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
   }
 
+  html.dark .medco-btn-primary {
+    background: linear-gradient(180deg, #1E82D6 0%, #0060B0 100%);
+  }
+
   .medco-btn-primary:hover {
-    filter: brightness(1.04);
-    box-shadow: 0 2px 4px rgba(0, 92, 169, 0.28), 0 8px 20px -4px rgba(0, 92, 169, 0.36);
+    filter: brightness(1.05);
+    box-shadow: 0 2px 4px rgba(0, 92, 169, 0.28), 0 8px 20px -4px rgba(0, 92, 169, 0.38);
     transform: translateY(-0.5px);
   }
 
@@ -97,6 +129,181 @@
   main table tbody tr {
     transition: background-color 120ms ease;
   }
+
+  /* ======================================================================
+   * Control Room Dark Mode (Night Shift) — Semantic Surface Harmonization
+   * Keeps every page, chart, table, form, and modal crisp without harsh white flashes
+   * ====================================================================== */
+  html.dark main .bg-white,
+  html.dark .bg-white.shadow-2xl,
+  html.dark aside.bg-white {
+    background-color: rgba(12, 23, 40, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.085) !important;
+    color: #E6EDF7;
+  }
+
+  html.dark main .bg-slate-50,
+  html.dark main .bg-slate-50\/70,
+  html.dark main .bg-slate-50\/80,
+  html.dark aside.bg-white .bg-slate-50 {
+    background-color: rgba(15, 29, 49, 0.75) !important;
+    border-color: rgba(255, 255, 255, 0.07) !important;
+  }
+
+  html.dark main .bg-slate-100,
+  html.dark main .bg-slate-100\/90,
+  html.dark main .bg-slate-100.rounded-lg {
+    background-color: rgba(255, 255, 255, 0.055) !important;
+    border-color: rgba(255, 255, 255, 0.07) !important;
+  }
+
+  html.dark main .hover\:bg-slate-50:hover,
+  html.dark main .hover\:bg-slate-100:hover {
+    background-color: rgba(255, 255, 255, 0.065) !important;
+  }
+
+  html.dark main .border-slate-100,
+  html.dark main .border-slate-200,
+  html.dark main .border-slate-200\/80,
+  html.dark main .border-slate-300,
+  html.dark main .divide-slate-100 > :not(:first-child),
+  html.dark aside.bg-white .border-slate-200,
+  html.dark aside.bg-white .border-slate-300 {
+    border-color: rgba(255, 255, 255, 0.085) !important;
+  }
+
+  html.dark main .text-slate-900,
+  html.dark main .text-slate-800,
+  html.dark main .text-\[\#0B1526\],
+  html.dark aside.bg-white .text-slate-900,
+  html.dark aside.bg-white .text-slate-800 {
+    color: #F1F5F9 !important;
+  }
+
+  html.dark main .text-slate-700,
+  html.dark main .text-slate-600,
+  html.dark aside.bg-white .text-slate-700,
+  html.dark aside.bg-white .text-slate-600 {
+    color: #B6C4D8 !important;
+  }
+
+  html.dark main .text-slate-500,
+  html.dark main .text-slate-400,
+  html.dark aside.bg-white .text-slate-500,
+  html.dark aside.bg-white .text-slate-400 {
+    color: #8294AD !important;
+  }
+
+  html.dark main .text-\[\#005CA9\] {
+    color: #60B2F7 !important;
+  }
+
+  html.dark main .fill-\[\#005CA9\] {
+    fill: #60B2F7 !important;
+  }
+
+  html.dark main table thead tr {
+    background-color: rgba(18, 33, 56, 0.9) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+  }
+
+  html.dark main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  html.dark main select,
+  html.dark main textarea,
+  html.dark aside.bg-white input,
+  html.dark aside.bg-white select,
+  html.dark aside.bg-white textarea {
+    background-color: #091322 !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    color: #F1F5F9 !important;
+  }
+
+  html.dark main input::placeholder,
+  html.dark main textarea::placeholder {
+    color: #64748B !important;
+  }
+
+  /* Semantic alert surfaces in Control Room Dark Mode */
+  html.dark main .bg-emerald-50,
+  html.dark main .bg-emerald-50\/70,
+  html.dark main .bg-emerald-50\/90,
+  html.dark main .bg-emerald-100 {
+    background-color: rgba(16, 185, 129, 0.14) !important;
+    border-color: rgba(52, 211, 153, 0.28) !important;
+    color: #6EE7B7 !important;
+  }
+
+  html.dark main .bg-amber-50,
+  html.dark main .bg-amber-50\/80,
+  html.dark main .bg-amber-50\/90,
+  html.dark main .bg-amber-100 {
+    background-color: rgba(245, 158, 11, 0.14) !important;
+    border-color: rgba(251, 191, 36, 0.28) !important;
+    color: #FCD34D !important;
+  }
+
+  html.dark main .bg-red-50,
+  html.dark main .bg-red-50\/70,
+  html.dark main .bg-red-100 {
+    background-color: rgba(239, 68, 68, 0.15) !important;
+    border-color: rgba(248, 113, 113, 0.3) !important;
+    color: #FCA5A5 !important;
+  }
+
+  html.dark main .bg-sky-100 {
+    background-color: rgba(56, 189, 248, 0.15) !important;
+    border-color: rgba(56, 189, 248, 0.3) !important;
+    color: #7DD3FC !important;
+  }
+
+  html.dark main .text-emerald-800,
+  html.dark main .text-emerald-700,
+  html.dark main .text-emerald-950,
+  html.dark main .text-emerald-900 {
+    color: #6EE7B7 !important;
+  }
+
+  html.dark main .text-amber-800,
+  html.dark main .text-amber-900,
+  html.dark main .text-amber-950,
+  html.dark main .text-amber-700 {
+    color: #FCD34D !important;
+  }
+
+  html.dark main .text-red-800,
+  html.dark main .text-red-700,
+  html.dark main .text-red-900,
+  html.dark main .text-red-950 {
+    color: #FCA5A5 !important;
+  }
+
+  /* Ensure handwriting canvas paper stays pure white for natural ink drawing */
+  html.dark main canvas {
+    background-color: #FFFFFF;
+  }
+}
+
+/* Control Room Dark Mode root obsidian canvas (unlayered to always beat utility bg on body) */
+html.dark,
+html.dark body {
+  background-color: #060D18;
+  color: #E6EDF7;
+}
+
+html.dark body {
+  background-image:
+    radial-gradient(ellipse 75% 420px at 50% -120px, rgba(0, 108, 196, 0.24), transparent 70%),
+    radial-gradient(ellipse 45% 320px at 95% 5%, rgba(56, 189, 248, 0.11), transparent 65%);
+  background-attachment: fixed;
+}
+
+/* Subtle architectural grid for Split-Screen Welcome Portal */
+.medco-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 45%, #000 35%, transparent 100%);
 }
 
 /* Subtle architectural scrollbar */
@@ -116,6 +323,14 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.45);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

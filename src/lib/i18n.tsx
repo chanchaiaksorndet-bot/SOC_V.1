@@ -682,7 +682,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
     <div
       role="group"
       aria-label={t.common.languageLabel}
-      className="inline-flex items-center gap-0.5 p-1 rounded-full bg-slate-900/[0.04] border border-slate-900/[0.06] shrink-0"
+      className="inline-flex items-center gap-0.5 p-1 rounded-full bg-slate-900/[0.04] dark:bg-white/[0.05] border border-slate-900/[0.06] dark:border-white/[0.09] shrink-0"
     >
       {UI_LANGUAGES.map((item) => {
         const active = uiLang === item.code;
@@ -693,10 +693,10 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             onClick={() => setUiLang(item.code)}
             aria-pressed={active}
             title={item.title}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
               active
-                ? 'bg-white text-[#005CA9] shadow-[0_1px_3px_rgba(11,21,38,0.08)] ring-1 ring-slate-900/[0.05]'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-white/60'
+                ? 'bg-white dark:bg-sky-500/20 text-[#005CA9] dark:text-sky-200 shadow-[0_1px_3px_rgba(11,21,38,0.08)] dark:shadow-none ring-1 ring-slate-900/[0.05] dark:ring-sky-400/35'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/[0.06]'
             }`}
           >
             <FlagIcon lang={item.code} className="w-3.5 h-[10px]" />

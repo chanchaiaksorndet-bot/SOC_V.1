@@ -191,7 +191,7 @@ export default function UserHistoryPage() {
                     type="button"
                     disabled={retryingId === d.client_id || isOfflineSimulated}
                     onClick={() => handleRetryDraft(d.client_id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] disabled:opacity-40 whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#005CA9] text-white text-xs font-medium hover:bg-[#004A88] disabled:opacity-40 whitespace-nowrap"
                   >
                     <Send className="w-3.5 h-3.5" />
                     {retryingId === d.client_id ? t.pages.userHistory.sending : t.pages.userHistory.sendToServer}
@@ -215,7 +215,7 @@ export default function UserHistoryPage() {
       <section className="bg-white border border-slate-200 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-            <ShieldAlert className="w-4 h-4 text-[#0F2942]" />
+            <ShieldAlert className="w-4 h-4 text-[#005CA9]" />
             ทดสอบเงื่อนไขสิทธิ์หลังบ้าน (Blueprint หน้า 3 / T04)
           </div>
           <p className="text-xs text-slate-500">
@@ -227,7 +227,7 @@ export default function UserHistoryPage() {
             type="text"
             value={lookupSocId}
             onChange={(e) => setLookupSocId(e.target.value)}
-            className="w-40 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+            className="w-40 rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
           />
           <button
             type="submit"
@@ -335,7 +335,7 @@ export default function UserHistoryPage() {
                           type="button"
                           onClick={() => handleTestIdempotentResend(card.client_id, card.soc_id)}
                           title="ทดสอบ T03: ส่งซ้ำด้วย client_id เดิม"
-                          className="inline-flex items-center gap-1 text-slate-500 hover:text-[#0F2942] hover:underline"
+                          className="inline-flex items-center gap-1 text-slate-500 hover:text-[#005CA9] hover:underline"
                         >
                           <CopyCheck className="w-3 h-3" />
                           ทดสอบ T03

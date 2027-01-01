@@ -254,7 +254,7 @@ export default function UserReviewPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-[#0F2942]">{currentCard.soc_id}</span>
+                    <span className="font-mono text-sm font-bold text-[#005CA9]">{currentCard.soc_id}</span>
                     <span className="text-xs text-slate-400">·</span>
                     <span className="text-xs text-slate-600">{getLocationLabel(currentCard.location_id)}</span>
                   </div>
@@ -374,7 +374,7 @@ export default function UserReviewPage() {
                       <button
                         type="button"
                         onClick={() => setConfirmedText(currentCard.raw_text)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-[#0F2942]"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-[#005CA9]"
                       >
                         <RotateCcw className="w-3 h-3" />
                         คืนค่าผลอ่าน AI เดิม
@@ -386,7 +386,7 @@ export default function UserReviewPage() {
                     rows={3}
                     value={confirmedText}
                     onChange={(e) => setConfirmedText(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none"
                   />
                   {negations.length > 0 && (
                     <p className="mt-1.5 text-xs text-amber-800">
@@ -405,7 +405,7 @@ export default function UserReviewPage() {
                     value={immediateAction}
                     onChange={(e) => setImmediateAction(e.target.value)}
                     placeholder="หากไม่มีข้อมูล ระบบจะแสดงว่า 'รอชี้แจง'"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none"
                   />
                 </div>
               </div>
@@ -425,7 +425,7 @@ export default function UserReviewPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => handleConfirm(false)}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005CA9] text-white text-xs font-semibold hover:bg-[#004A88] disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   {busy ? 'กำลังส่งแปลด้วย Gemini AI...' : 'ยืนยันต้นฉบับและส่งแปลภาษา (AI Translate)'}

@@ -24,7 +24,7 @@ const PEN_WIDTHS = [
 ] as const;
 
 const PEN_COLORS = [
-  { label: 'น้ำเงินเข้ม', value: '#0F2942' },
+  { label: 'น้ำเงิน Medco', value: '#005CA9' },
   { label: 'ดำ', value: '#0F172A' },
 ] as const;
 
@@ -33,7 +33,7 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
   const [isDrawing, setIsDrawing] = useState(false);
   const [strokes, setStrokes] = useState<RecordedStroke[]>([]);
   const [penWidth, setPenWidth] = useState<number>(3.4);
-  const [penColor, setPenColor] = useState<string>('#0F2942');
+  const [penColor, setPenColor] = useState<string>('#005CA9');
   const [expanded, setExpanded] = useState(false);
   const currentStrokeRef = useRef<StrokePoint[]>([]);
 
@@ -158,7 +158,7 @@ export default function HandwritingCanvas({ onCapture }: HandwritingCanvasProps)
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <div className="flex items-center gap-2">
-          <PenTool className="w-3.5 h-3.5 text-[#0F2942]" />
+          <PenTool className="w-3.5 h-3.5 text-[#005CA9]" />
           <span>เขียนข้อสังเกตด้วยนิ้ว/ปากกา (บันทึกลำดับเส้นสำหรับ AI OCR)</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">

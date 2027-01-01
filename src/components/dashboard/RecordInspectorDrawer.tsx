@@ -57,7 +57,7 @@ export function RecordInspectorDrawer({
       />
       <aside className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
         {/* Drawer Header */}
-        <div className="bg-[#0C1D30] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
+        <div className="bg-[#0B1E33] text-white px-5 py-4 flex items-start justify-between gap-3 shrink-0">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-amber-300 font-semibold uppercase tracking-wide">
               <span>{L.detailTitle}</span>
@@ -136,7 +136,7 @@ export function RecordInspectorDrawer({
                       }
                       className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-all disabled:opacity-45 ${
                         isCurrent
-                          ? 'bg-[#0F2942] text-white border-[#0F2942]'
+                          ? 'bg-[#005CA9] text-white border-[#005CA9]'
                           : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
@@ -238,7 +238,7 @@ export function RecordInspectorDrawer({
               <button
                 type="button"
                 onClick={() => onOpenInReview(activeDetailId)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858]"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#005CA9] text-white text-xs font-semibold hover:bg-[#004A88]"
               >
                 <span>{L.openInReview}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

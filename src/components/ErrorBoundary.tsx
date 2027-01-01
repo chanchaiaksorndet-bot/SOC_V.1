@@ -29,8 +29,8 @@ export default class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F6F8FA] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="min-h-screen bg-[#F6F8FB] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-slate-900/[0.06] rounded-2xl shadow-[0_12px_32px_-8px_rgba(11,21,38,0.08)] p-6 space-y-4">
             <div className="flex items-center gap-2.5 text-red-700">
               <AlertTriangle className="w-5 h-5 shrink-0" />
               <h1 className="text-base font-semibold">เกิดข้อผิดพลาดในการแสดงผลหน้าจอ</h1>
@@ -44,7 +44,7 @@ export default class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858]"
+              className="medco-btn-primary inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               โหลดหน้าใหม่

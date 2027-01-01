@@ -331,7 +331,7 @@ export default function AdminReviewPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.pages.adminReview.searchPlaceholder}
-            className="w-52 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+            className="w-52 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
           />
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
             {(
@@ -418,7 +418,7 @@ export default function AdminReviewPage() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-base font-bold text-[#0F2942]">{currentCard.soc_id}</span>
+                    <span className="font-mono text-base font-bold text-[#005CA9]">{currentCard.soc_id}</span>
                     <span className="text-slate-300">·</span>
                     <span className="text-xs font-medium text-slate-700">{getLocationLabel(currentCard.location_id)}</span>
                     <span className="text-slate-300">·</span>
@@ -513,7 +513,7 @@ export default function AdminReviewPage() {
                         <button
                           type="button"
                           onClick={() => setLightboxOpen(true)}
-                          className="inline-flex items-center gap-1 text-[#0F2942] font-medium hover:underline"
+                          className="inline-flex items-center gap-1 text-[#005CA9] font-medium hover:underline"
                         >
                           <ZoomIn className="w-3.5 h-3.5" />
                           ขยายดูภาพเต็ม
@@ -540,7 +540,7 @@ export default function AdminReviewPage() {
                         type="button"
                         disabled={retranslating}
                         onClick={handleRetranslateWithAi}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0F2942] hover:underline disabled:opacity-50"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#005CA9] hover:underline disabled:opacity-50"
                       >
                         <Sparkles className="w-3.5 h-3.5 text-[#D95D18]" />
                         {retranslating ? 'กำลังแปล...' : 'แปลใหม่ด้วย Gemini AI'}
@@ -554,7 +554,7 @@ export default function AdminReviewPage() {
                     value={approvedEn}
                     onChange={(e) => setApprovedEn(e.target.value)}
                     placeholder="กรอกหรือตรวจแก้รายงานภาษาอังกฤษ..."
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none disabled:bg-slate-50"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none disabled:bg-slate-50"
                   />
                   {currentCard.translation_draft && currentCard.translation_draft !== approvedEn && (
                     <div className="text-[11px] text-slate-500">
@@ -579,7 +579,7 @@ export default function AdminReviewPage() {
                       setCategory(val);
                       setAiCatOk(val === currentCard.suggested_category);
                     }}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
                   >
                     {SSHE_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -598,7 +598,7 @@ export default function AdminReviewPage() {
                     disabled={!canModify}
                     value={severity}
                     onChange={(e) => setSeverity(e.target.value as SeverityLevel)}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
                   >
                     {SEVERITY_LEVELS.map((s) => (
                       <option key={s} value={s}>
@@ -696,7 +696,7 @@ export default function AdminReviewPage() {
                   <button
                     type="button"
                     onClick={handleApprove}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] transition-colors whitespace-nowrap"
+                    className="medco-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold whitespace-nowrap"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     รับรองบัตรและซิงก์ชีต (06 อนุมัติบัตร)
@@ -709,7 +709,7 @@ export default function AdminReviewPage() {
             <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <ClipboardCheck className="w-4 h-4 text-[#0F2942]" />
+                  <ClipboardCheck className="w-4 h-4 text-[#005CA9]" />
                   <h3 className="text-sm font-semibold text-slate-900">
                     งานแก้ไขติดตามผล (Actions ของ {currentCard.soc_id}) — {cardActions.length} งาน
                   </h3>
@@ -771,7 +771,7 @@ export default function AdminReviewPage() {
                     value={actionDesc}
                     onChange={(e) => setActionDesc(e.target.value)}
                     placeholder="เพิ่มงานแก้ไขใหม่ (เช่น เปลี่ยนสลิงและตรวจรหัสสี)..."
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
                   />
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                     <input
@@ -779,13 +779,13 @@ export default function AdminReviewPage() {
                       value={actionOwner}
                       onChange={(e) => setActionOwner(e.target.value)}
                       placeholder="ผู้รับผิดชอบ"
-                      className="sm:col-span-6 rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                      className="sm:col-span-6 rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
                     />
                     <input
                       type="date"
                       value={actionDue}
                       onChange={(e) => setActionDue(e.target.value)}
-                      className="sm:col-span-4 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                      className="sm:col-span-4 rounded-md border border-slate-300 px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -832,7 +832,7 @@ export default function AdminReviewPage() {
             className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-[#0C1D30] text-white px-4 py-3 flex items-center justify-between text-xs">
+            <div className="bg-[#0B1E33] text-white px-4 py-3 flex items-center justify-between text-xs">
               <span className="font-mono font-semibold">
                 {currentCard.soc_id} — ภาพต้นฉบับบัตร SOC
               </span>

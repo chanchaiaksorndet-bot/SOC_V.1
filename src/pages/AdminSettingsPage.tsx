@@ -280,7 +280,7 @@ export default function AdminSettingsPage() {
               />
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold py-1.5 hover:bg-[#163858]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[#005CA9] text-white text-xs font-semibold py-1.5 hover:bg-[#004A88]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 เพิ่มศัพท์
@@ -311,7 +311,7 @@ export default function AdminSettingsPage() {
                 <tbody className="divide-y divide-slate-100">
                   {glossary.map((g) => (
                     <tr key={g.id}>
-                      <td className="py-2.5 px-4 font-mono font-semibold text-[#0F2942] whitespace-nowrap">{g.term}</td>
+                      <td className="py-2.5 px-4 font-mono font-semibold text-[#005CA9] whitespace-nowrap">{g.term}</td>
                       <td className="py-2.5 px-4 text-slate-800">{g.th}</td>
                       <td className="py-2.5 px-4 font-medium text-slate-900">{g.en}</td>
                       <td className="py-2.5 px-4 text-slate-700">{g.ms}</td>
@@ -378,7 +378,7 @@ export default function AdminSettingsPage() {
             />
             <button
               type="submit"
-              className="rounded-md bg-[#0F2942] text-white text-xs font-semibold py-1.5 hover:bg-[#163858]"
+              className="rounded-md bg-[#005CA9] text-white text-xs font-semibold py-1.5 hover:bg-[#004A88]"
             >
               เพิ่มพื้นที่
             </button>
@@ -449,7 +449,7 @@ export default function AdminSettingsPage() {
             </select>
             <button
               type="submit"
-              className="rounded-md bg-[#0F2942] text-white text-xs font-semibold py-1.5 hover:bg-[#163858]"
+              className="rounded-md bg-[#005CA9] text-white text-xs font-semibold py-1.5 hover:bg-[#004A88]"
             >
               เพิ่มผู้รับ
             </button>
@@ -511,7 +511,7 @@ export default function AdminSettingsPage() {
           {storageMode === 'postgres' && (
             <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-lg p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <UserPlus className="w-4 h-4 text-[#0F2942]" />
+                <UserPlus className="w-4 h-4 text-[#005CA9]" />
                 สร้างบัญชีผู้ใช้ใหม่ลง PostgreSQL (เข้ารหัสรหัสผ่านด้วย scrypt)
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
@@ -558,7 +558,7 @@ export default function AdminSettingsPage() {
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center justify-center gap-1 rounded-md bg-[#0F2942] text-white text-xs font-semibold py-1.5 hover:bg-[#163858]"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-[#005CA9] text-white text-xs font-semibold py-1.5 hover:bg-[#004A88]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   สร้างบัญชี

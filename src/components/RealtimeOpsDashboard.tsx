@@ -494,7 +494,7 @@ export default function RealtimeOpsDashboard({
   if (loading && !data) {
     return (
       <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-2">
-        <RefreshCw className="w-6 h-6 text-[#0F2942] animate-spin mx-auto" />
+        <RefreshCw className="w-6 h-6 text-[#005CA9] animate-spin mx-auto" />
         <p className="text-sm font-medium text-slate-700">{L.loading}</p>
       </div>
     );
@@ -605,8 +605,11 @@ export default function RealtimeOpsDashboard({
 
   return (
     <div className="space-y-4">
-      {/* Live Real-Time Control Ribbon */}
-      <div className="bg-[#0C1D30] text-white rounded-xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      {/* Live Real-Time Control Ribbon — Medco Executive Gradient */}
+      <div
+        style={{ background: 'linear-gradient(120deg, #07192E 0%, #004A88 65%, #0062B2 100%)' }}
+        className="text-white rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_8px_24px_-8px_rgba(0,92,169,0.32)] border border-white/10"
+      >
         <div className="flex flex-wrap items-center gap-3">
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide ${
@@ -624,7 +627,7 @@ export default function RealtimeOpsDashboard({
           </span>
 
           <span className="text-xs text-slate-300 inline-flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-amber-400" />
+            <Radio className="w-3.5 h-3.5 text-sky-300" />
             {data.ops_storage === 'postgres'
               ? 'PostgreSQL Live (SOC · PTW · Audit)'
               : modules.sheets_source === 'google_sheets_live'
@@ -712,20 +715,20 @@ export default function RealtimeOpsDashboard({
           <div className="flex flex-wrap items-center gap-3">
             {/* Date Range Slicer */}
             <div className="flex items-center gap-1.5 text-xs">
-              <Calendar className="w-3.5 h-3.5 text-[#0F2942]" />
+              <Calendar className="w-3.5 h-3.5 text-[#005CA9]" />
               <span className="font-semibold text-slate-700">{L.dateRange}:</span>
               <input
                 type="date"
                 value={filters.dateFrom}
                 onChange={(e) => setFilters((f) => ({ ...f, dateFrom: e.target.value, selectedDate: null }))}
-                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#0F2942] focus:outline-none"
+                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#005CA9] focus:outline-none"
               />
               <span className="text-slate-400">–</span>
               <input
                 type="date"
                 value={filters.dateTo}
                 onChange={(e) => setFilters((f) => ({ ...f, dateTo: e.target.value, selectedDate: null }))}
-                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#0F2942] focus:outline-none"
+                className="rounded border border-slate-300 px-2 py-1 text-[11px] font-mono text-slate-800 focus:border-[#005CA9] focus:outline-none"
               />
               <button
                 type="button"
@@ -752,7 +755,7 @@ export default function RealtimeOpsDashboard({
 
             {/* Severity Slicer Dropdown */}
             <div className="flex items-center gap-1.5 text-xs">
-              <Filter className="w-3.5 h-3.5 text-[#0F2942]" />
+              <Filter className="w-3.5 h-3.5 text-[#005CA9]" />
               <label htmlFor="severity-slicer-select" className="font-semibold text-slate-700">
                 {L.severitySlicer}:
               </label>
@@ -762,7 +765,7 @@ export default function RealtimeOpsDashboard({
                 onChange={(e) =>
                   setFilters((f) => ({ ...f, severity: e.target.value ? e.target.value : null }))
                 }
-                className={`rounded-md border px-2.5 py-1 text-xs font-semibold focus:border-[#0F2942] focus:outline-none cursor-pointer transition-colors ${
+                className={`rounded-md border px-2.5 py-1 text-xs font-semibold focus:border-[#005CA9] focus:outline-none cursor-pointer transition-colors ${
                   filters.severity
                     ? badgeClass(filters.severity)
                     : 'bg-white border-slate-300 text-slate-800 hover:border-slate-400'
@@ -789,7 +792,7 @@ export default function RealtimeOpsDashboard({
             {/* Shift Slicer Dropdown (placed right next to Severity) */}
             {onShiftChange && (
               <div className="flex items-center gap-1.5 text-xs">
-                <Clock className="w-3.5 h-3.5 text-[#0F2942]" />
+                <Clock className="w-3.5 h-3.5 text-[#005CA9]" />
                 <label htmlFor="shift-slicer-select" className="font-semibold text-slate-700">
                   {uiLang === 'th' ? 'กะ:' : uiLang === 'ja' ? 'シフト:' : 'Shift:'}
                 </label>
@@ -797,7 +800,7 @@ export default function RealtimeOpsDashboard({
                   id="shift-slicer-select"
                   value={shiftFilter}
                   onChange={(e) => onShiftChange(e.target.value as 'ALL' | 'Day' | 'Night')}
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
+                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:border-slate-400 focus:border-[#005CA9] focus:outline-none cursor-pointer"
                 >
                   <option value="ALL">{t.pages.dashboard.shiftAll}</option>
                   <option value="Day">{t.pages.dashboard.shiftDay}</option>
@@ -825,7 +828,7 @@ export default function RealtimeOpsDashboard({
             {activeChips.map((chip) => (
               <span
                 key={chip.key}
-                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0F2942] text-white text-[11px] font-medium"
+                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#005CA9] text-white text-[11px] font-medium"
               >
                 <span>{chip.label}</span>
                 <button
@@ -852,14 +855,14 @@ export default function RealtimeOpsDashboard({
         <button
           type="button"
           onClick={() => setFeedTab('soc_live')}
-          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-[#0F2942] transition-all hover:shadow-sm ${
-            feedTab === 'soc_live' ? 'ring-2 ring-[#0F2942]/30 border-[#0F2942]' : 'border-slate-200'
+          className={`text-left bg-white border rounded-2xl p-4 border-t-2 border-t-[#005CA9] transition-all hover:shadow-md ${
+            feedTab === 'soc_live' ? 'ring-2 ring-[#005CA9]/25 border-[#005CA9]' : 'border-slate-200'
           }`}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             {L.kpiApprovedSoc}
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#0F2942]">
+          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-[#005CA9]">
             {filteredSocCount}
             {filteredSocCount !== soc.approved_cards && (
               <span className="text-xs font-normal text-slate-400"> / {soc.approved_cards}</span>
@@ -873,7 +876,7 @@ export default function RealtimeOpsDashboard({
         <button
           type="button"
           onClick={() => setHighRiskOnly((prev) => !prev)}
-          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-red-600 transition-all hover:shadow-sm ${
+          className={`text-left bg-white border rounded-2xl p-4 border-t-2 border-t-red-500 transition-all hover:shadow-md ${
             highRiskOnly ? 'ring-2 ring-red-400 border-red-400 bg-red-50/40' : 'border-slate-200'
           }`}
         >
@@ -891,7 +894,7 @@ export default function RealtimeOpsDashboard({
         <button
           type="button"
           onClick={() => setFeedTab('ptw')}
-          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-blue-600 transition-all hover:shadow-sm ${
+          className={`text-left bg-white border rounded-2xl p-4 border-t-2 border-t-[#005CA9] transition-all hover:shadow-md ${
             feedTab === 'ptw' ? 'ring-2 ring-blue-500/30 border-blue-500' : 'border-slate-200'
           }`}
         >
@@ -911,7 +914,7 @@ export default function RealtimeOpsDashboard({
         <button
           type="button"
           onClick={() => setFeedTab('soc_pending')}
-          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-amber-500 transition-all hover:shadow-sm ${
+          className={`text-left bg-white border rounded-2xl p-4 border-t-2 border-t-amber-500 transition-all hover:shadow-md ${
             feedTab === 'soc_pending' ? 'ring-2 ring-amber-500/30 border-amber-500' : 'border-slate-200'
           }`}
         >
@@ -930,7 +933,7 @@ export default function RealtimeOpsDashboard({
         <button
           type="button"
           onClick={() => setFeedTab('audit_list')}
-          className={`text-left bg-white border rounded-lg p-4 border-t-4 border-t-teal-600 transition-all hover:shadow-sm ${
+          className={`text-left bg-white border rounded-2xl p-4 border-t-2 border-t-teal-600 transition-all hover:shadow-md ${
             feedTab === 'audit_list' ? 'ring-2 ring-teal-500/30 border-teal-500' : 'border-slate-200'
           }`}
         >
@@ -946,7 +949,7 @@ export default function RealtimeOpsDashboard({
           </div>
         </button>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 border-t-4 border-t-emerald-600">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 border-t-2 border-t-emerald-500">
           <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800 flex items-center justify-between">
             <span>{L.kpiClosure}</span>
             <Activity className="w-3.5 h-3.5 text-emerald-600" />
@@ -965,7 +968,7 @@ export default function RealtimeOpsDashboard({
         {/* Chart 1: Clickable SOC Category Pareto */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#005CA9]">
               {L.chartSocPareto}
             </h3>
             <span className="text-[11px] font-mono text-slate-400">n={soc.approved_cards}</span>
@@ -984,7 +987,7 @@ export default function RealtimeOpsDashboard({
                   }}
                   className={`w-full text-left p-1.5 rounded-md transition-all ${
                     isSelected
-                      ? 'bg-[#0F2942]/8 ring-1 ring-[#0F2942]'
+                      ? 'bg-[#005CA9]/8 ring-1 ring-[#005CA9]'
                       : isDimmed
                       ? 'opacity-40 hover:opacity-80'
                       : 'hover:bg-slate-50'
@@ -1001,7 +1004,7 @@ export default function RealtimeOpsDashboard({
                   </div>
                   <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#0F2942] transition-all duration-300"
+                      className="h-full bg-[#005CA9] transition-all duration-300"
                       style={{ width: `${Math.max(4, (cat.total / maxCat) * 100)}%` }}
                     />
                   </div>
@@ -1022,7 +1025,7 @@ export default function RealtimeOpsDashboard({
         {/* Chart 2: Clickable PTW Permits by Work Type + Status Pills */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#005CA9]">
               {L.chartPtwTypes}
             </h3>
             <span className="text-[11px] font-mono text-blue-700 font-semibold">
@@ -1082,7 +1085,7 @@ export default function RealtimeOpsDashboard({
                   }}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-all ${
                     active
-                      ? 'ring-2 ring-[#0F2942] scale-[1.03] ' + badgeClass(st.label)
+                      ? 'ring-2 ring-[#005CA9] scale-[1.03] ' + badgeClass(st.label)
                       : badgeClass(st.label) + ' hover:opacity-85'
                   }`}
                 >
@@ -1096,7 +1099,7 @@ export default function RealtimeOpsDashboard({
         {/* Chart 3: Clickable Audit Compliance Donut */}
         <section className="lg:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#005CA9]">
               {L.chartAuditCompliance}
             </h3>
             <span className="text-[11px] font-mono text-teal-700 font-semibold">
@@ -1137,7 +1140,7 @@ export default function RealtimeOpsDashboard({
                 x="60"
                 y="57"
                 textAnchor="middle"
-                className="fill-[#0F2942] font-mono font-bold text-[15px]"
+                className="fill-[#005CA9] font-mono font-bold text-[15px]"
               >
                 {modules.audit_list.closure_pct}%
               </text>
@@ -1160,7 +1163,7 @@ export default function RealtimeOpsDashboard({
                     }}
                     className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded text-xs transition-all ${
                       isSelected
-                        ? 'bg-slate-100 ring-1 ring-[#0F2942] font-semibold'
+                        ? 'bg-slate-100 ring-1 ring-[#005CA9] font-semibold'
                         : isDimmed
                         ? 'opacity-40 hover:opacity-80'
                         : 'hover:bg-slate-50'
@@ -1195,7 +1198,7 @@ export default function RealtimeOpsDashboard({
                   }}
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium transition-all ${
                     active
-                      ? 'ring-2 ring-[#0F2942] scale-[1.03] ' + badgeClass(st.label)
+                      ? 'ring-2 ring-[#005CA9] scale-[1.03] ' + badgeClass(st.label)
                       : badgeClass(st.label) + ' hover:opacity-85'
                   }`}
                 >
@@ -1211,12 +1214,12 @@ export default function RealtimeOpsDashboard({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#005CA9]">
               {L.chartDailyTrend}
             </h3>
             <div className="flex items-center gap-3 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-0.5 bg-[#0F2942] inline-block" /> Total
+                <span className="w-2.5 h-0.5 bg-[#005CA9] inline-block" /> Total
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-0.5 bg-[#D95D18] inline-block" /> Day
@@ -1241,8 +1244,8 @@ export default function RealtimeOpsDashboard({
                   </g>
                 );
               })}
-              {totalArea && <polygon points={totalArea} fill="#0F2942" fillOpacity="0.07" />}
-              {totalLine && <polyline points={totalLine} fill="none" stroke="#0F2942" strokeWidth="2.5" />}
+              {totalArea && <polygon points={totalArea} fill="#005CA9" fillOpacity="0.07" />}
+              {totalLine && <polyline points={totalLine} fill="none" stroke="#005CA9" strokeWidth="2.5" />}
               {dayLine && <polyline points={dayLine} fill="none" stroke="#D95D18" strokeWidth="1.8" />}
               {nightLine && <polyline points={nightLine} fill="none" stroke="#0D9488" strokeWidth="1.8" />}
               {trend.map((d, i) => {
@@ -1276,7 +1279,7 @@ export default function RealtimeOpsDashboard({
                       cx={cx}
                       cy={cy}
                       r={isSelected ? '6.5' : '4.5'}
-                      fill={isSelected ? '#D95D18' : '#0F2942'}
+                      fill={isSelected ? '#D95D18' : '#005CA9'}
                       stroke="#FFFFFF"
                       strokeWidth="1.5"
                     />
@@ -1285,7 +1288,7 @@ export default function RealtimeOpsDashboard({
                       y={Number(cy) - 9}
                       textAnchor="middle"
                       className={`font-mono font-bold text-[10px] ${
-                        isSelected ? 'fill-[#D95D18]' : 'fill-[#0F2942]'
+                        isSelected ? 'fill-[#D95D18]' : 'fill-[#005CA9]'
                       }`}
                     >
                       {d.total}
@@ -1310,7 +1313,7 @@ export default function RealtimeOpsDashboard({
 
         <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-[#0F2942]">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#005CA9]">
               {L.chartPendingStages}
             </h3>
             <span className="text-[11px] font-mono text-amber-700 font-semibold">
@@ -1366,7 +1369,7 @@ export default function RealtimeOpsDashboard({
                     setFeedTab('soc_pending');
                   }}
                   className={`rounded-md border px-2 py-1.5 transition-all ${badgeClass(sev)} ${
-                    active ? 'ring-2 ring-[#0F2942] scale-[1.03]' : 'hover:opacity-85'
+                    active ? 'ring-2 ring-[#005CA9] scale-[1.03]' : 'hover:opacity-85'
                   }`}
                 >
                   <div className="text-[10px] font-semibold">{sev}</div>
@@ -1382,7 +1385,7 @@ export default function RealtimeOpsDashboard({
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-[#0F2942]" />
+            <ClipboardList className="w-4 h-4 text-[#005CA9]" />
             <div>
               <h3 className="text-sm font-semibold text-slate-900">{L.drilldownTitle}</h3>
               <p className="text-[11px] text-slate-500">{L.clickRowHint}</p>
@@ -1408,7 +1411,7 @@ export default function RealtimeOpsDashboard({
                   }}
                   className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap ${
                     feedTab === tb.id
-                      ? 'bg-white text-[#0F2942] shadow-xs font-semibold'
+                      ? 'bg-white text-[#005CA9] shadow-xs font-semibold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -1445,7 +1448,7 @@ export default function RealtimeOpsDashboard({
               }
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 disabled:opacity-40"
             >
-              <Download className="w-3.5 h-3.5 text-[#0F2942]" />
+              <Download className="w-3.5 h-3.5 text-[#005CA9]" />
               {L.exportCsv}
             </button>
           </div>
@@ -1474,7 +1477,7 @@ export default function RealtimeOpsDashboard({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={L.searchPlaceholder}
-              className="w-full pl-8 pr-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 focus:border-[#0F2942] focus:outline-none"
+              className="w-full pl-8 pr-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900 focus:border-[#005CA9] focus:outline-none"
             />
           </div>
 
@@ -1519,7 +1522,7 @@ export default function RealtimeOpsDashboard({
                       selectedRecordIdx === idx ? 'bg-blue-50/80' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
+                    <td className="px-4 py-2 font-mono font-semibold text-[#005CA9] whitespace-nowrap">
                       {r.PTW_No}
                     </td>
                     <td className="px-4 py-2 font-mono text-slate-600 whitespace-nowrap">
@@ -1570,7 +1573,7 @@ export default function RealtimeOpsDashboard({
                       selectedRecordIdx === idx ? 'bg-amber-50/80' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
+                    <td className="px-4 py-2 font-mono font-semibold text-[#005CA9] whitespace-nowrap">
                       {r.Pending_ID}
                       <div className="text-[10px] font-normal text-slate-500">{r.SOC_ID}</div>
                     </td>
@@ -1623,7 +1626,7 @@ export default function RealtimeOpsDashboard({
                       selectedRecordIdx === idx ? 'bg-teal-50/80' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
+                    <td className="px-4 py-2 font-mono font-semibold text-[#005CA9] whitespace-nowrap">
                       {r.Audit_ID}
                     </td>
                     <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
@@ -1677,7 +1680,7 @@ export default function RealtimeOpsDashboard({
                       selectedRecordIdx === idx ? 'bg-slate-100' : 'hover:bg-slate-50'
                     }`}
                   >
-                    <td className="px-4 py-2 font-mono font-semibold text-[#0F2942] whitespace-nowrap">
+                    <td className="px-4 py-2 font-mono font-semibold text-[#005CA9] whitespace-nowrap">
                       {r.soc_id}
                     </td>
                     <td className="px-4 py-2 font-mono text-slate-600 whitespace-nowrap">

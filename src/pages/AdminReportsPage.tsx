@@ -373,7 +373,7 @@ export default function AdminReportsPage() {
                   <button
                     type="button"
                     onClick={handleCreateReport}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#005CA9] text-white text-xs font-medium hover:bg-[#004A88] whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t.pages.adminReports.createDraftBtn}
@@ -407,7 +407,7 @@ export default function AdminReportsPage() {
                             r.status === 'Sent'
                               ? 'text-emerald-700'
                               : r.status === 'Approved'
-                              ? 'text-[#0F2942]'
+                              ? 'text-[#005CA9]'
                               : r.status === 'Cancelled'
                               ? 'text-red-700'
                               : 'text-amber-700'
@@ -434,7 +434,7 @@ export default function AdminReportsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-base font-bold text-[#0F2942]">{currentReport.report_id}</span>
+                      <span className="font-mono text-base font-bold text-[#005CA9]">{currentReport.report_id}</span>
                       <span className="text-slate-300">·</span>
                       <span className="text-xs font-semibold text-slate-700">
                         รุ่น v{currentReport.report_version} ({currentReport.cadence})
@@ -564,7 +564,7 @@ export default function AdminReportsPage() {
 
                 {/* Formal HTML Report Preview */}
                 <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="bg-[#0F2942] text-white px-5 py-3.5 flex items-center justify-between">
+                  <div className="bg-[#005CA9] text-white px-5 py-3.5 flex items-center justify-between">
                     <div>
                       <div className="text-xs font-semibold">
                         OFFSHORE SSHE — {currentReport.cadence.toUpperCase()} SOC REPORT
@@ -652,7 +652,7 @@ export default function AdminReportsPage() {
                         type="button"
                         onClick={handleApproveReport}
                         disabled={currentReport.status === 'Approved'}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-45 whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#005CA9] text-white text-xs font-semibold hover:bg-[#004A88] disabled:opacity-45 whitespace-nowrap"
                       >
                         <ShieldCheck className="w-4 h-4" />
                         {currentReport.status === 'Approved' ? 'อนุมัติฉบับนี้แล้ว' : 'อนุมัติรายงานและรายชื่อผู้รับ'}
@@ -700,7 +700,7 @@ export default function AdminReportsPage() {
               <button
                 type="button"
                 onClick={handleRetrySync}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#005CA9] text-white text-xs font-semibold hover:bg-[#004A88] whitespace-nowrap"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 ซิงก์รายการค้าง ({pendingSyncCount})
@@ -785,7 +785,7 @@ export default function AdminReportsPage() {
                   {actions.map((a) => (
                     <tr key={a.action_id}>
                       <td className="py-2.5 px-3 font-mono font-semibold text-slate-900 whitespace-nowrap">{a.action_id}</td>
-                      <td className="py-2.5 px-3 font-mono text-[#0F2942] whitespace-nowrap">{a.soc_id}</td>
+                      <td className="py-2.5 px-3 font-mono text-[#005CA9] whitespace-nowrap">{a.soc_id}</td>
                       <td className="py-2.5 px-3 text-slate-800">{a.description}</td>
                       <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{a.owner}</td>
                       <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 whitespace-nowrap">{a.due_date}</td>
@@ -883,7 +883,7 @@ export default function AdminReportsPage() {
                   type="button"
                   disabled={workerBusy}
                   onClick={() => void handleProcessNextJob()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#005CA9] text-white text-xs font-semibold hover:bg-[#004A88] disabled:opacity-50"
                 >
                   <Play className="w-3.5 h-3.5" />
                   รันงานถัดไปทันที
@@ -924,7 +924,7 @@ export default function AdminReportsPage() {
                       <tr key={j.job_id}>
                         <td className="py-2.5 px-4 font-mono font-semibold text-slate-900 whitespace-nowrap">{j.job_id}</td>
                         <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">{j.job_type}</td>
-                        <td className="py-2.5 px-4 font-mono text-[#0F2942] whitespace-nowrap">{j.soc_id || '—'}</td>
+                        <td className="py-2.5 px-4 font-mono text-[#005CA9] whitespace-nowrap">{j.soc_id || '—'}</td>
                         <td className="py-2.5 px-4 whitespace-nowrap">
                           <span
                             className={`font-semibold ${

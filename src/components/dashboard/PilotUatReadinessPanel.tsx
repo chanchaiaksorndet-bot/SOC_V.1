@@ -202,7 +202,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
               type="button"
               onClick={() => void handleRunDrCheck()}
               disabled={drLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
+              className="medco-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold disabled:opacity-50"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               {drLoading ? 'กำลังตรวจ T06...' : 'รัน T06 DR Check'}
@@ -221,7 +221,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
       </div>
 
       {/* Live Infrastructure Telemetry Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
         {[
           {
             label: 'PostgreSQL',
@@ -247,7 +247,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
           {
             label: 'JWT Auth',
             ok: Boolean(health?.auth?.jwt_secret_configured),
-            sub: health?.auth?.required ? 'Enforced' : 'Pilot / Optional',
+            sub: health?.auth?.required ? 'Enforced' : 'Pilot Mode',
           },
           {
             label: 'Google Sheets',
@@ -257,7 +257,7 @@ export function PilotUatReadinessPanel(props: PilotUatReadinessPanelProps) {
           {
             label: 'Email Guard',
             ok: !health?.integrations?.email_sending_enabled,
-            sub: health?.integrations?.email_sending_enabled ? 'LIVE SEND ON' : 'Safe (T06 Staged)',
+            sub: health?.integrations?.email_sending_enabled ? 'LIVE SEND ON' : 'Safe (T06)',
           },
         ].map((item) => (
           <div key={item.label} className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-1 min-w-0">

@@ -441,7 +441,7 @@ export default function UserCreatePage() {
               id="sub-area-select"
               value={effectiveLocationId}
               onChange={(e) => setLocationId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none"
             >
               {zoneSubAreas.length > 0 ? (
                 zoneSubAreas.map((loc) => (
@@ -500,7 +500,7 @@ export default function UserCreatePage() {
                       <p className="text-xs text-slate-500">{t.pages.userCreate.uploadSub}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10] cursor-pointer whitespace-nowrap">
+                      <label className="medco-btn-primary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap">
                         <Camera className="w-4 h-4" />
                         {t.pages.userCreate.cameraBtn}
                         <input
@@ -511,7 +511,7 @@ export default function UserCreatePage() {
                           className="sr-only"
                         />
                       </label>
-                      <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-lg bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] cursor-pointer whitespace-nowrap">
+                      <label className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B1E33] text-white text-xs font-medium hover:bg-[#132E4B] cursor-pointer whitespace-nowrap transition-colors">
                         <Upload className="w-4 h-4" />
                         {t.pages.userCreate.chooseFileBtn}
                         <input
@@ -556,7 +556,7 @@ export default function UserCreatePage() {
                         />
                       ) : (
                         <div className="flex items-center gap-2.5 px-3.5 py-3 rounded border border-slate-200 bg-white text-xs text-slate-700">
-                          <FileText className="w-4 h-4 text-[#0F2942] shrink-0" />
+                          <FileText className="w-4 h-4 text-[#005CA9] shrink-0" />
                           <span className="truncate">เอกสาร PDF พร้อมส่งเข้า AI OCR ({fileName})</span>
                         </div>
                       )}
@@ -575,9 +575,9 @@ export default function UserCreatePage() {
                         key={s.id}
                         type="button"
                         onClick={() => handleLoadSampleCard(s.id)}
-                        className="text-left px-3 py-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#0F2942] hover:bg-slate-50 transition-colors"
+                        className="text-left px-3 py-2.5 rounded-lg border border-slate-200 bg-white hover:border-[#005CA9] hover:bg-slate-50 transition-colors"
                       >
-                        <div className="text-xs font-semibold text-slate-900 truncate">{s.label}</div>
+                        <div className="text-xs font-semibold text-slate-900 leading-snug line-clamp-2">{s.label}</div>
                         <div className="text-[11px] text-slate-500 mt-0.5 truncate">{s.area}</div>
                       </button>
                     ))}
@@ -613,7 +613,7 @@ export default function UserCreatePage() {
                     className={`px-2.5 py-1.5 rounded-md border text-xs font-medium transition-colors ${
                       tpl.tone === 'positive'
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-900 hover:bg-emerald-100'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-[#0F2942] hover:bg-slate-100'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-[#005CA9] hover:bg-slate-100'
                     }`}
                   >
                     {tpl.label[language]}
@@ -661,7 +661,7 @@ export default function UserCreatePage() {
                       ? 'Contoh: Tumpahan minyak hidraulik belum dibersihkan...'
                       : 'e.g., Damaged lifting sling on East Pipe Deck has not yet been replaced...'
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none"
                 />
               </div>
 
@@ -675,7 +675,7 @@ export default function UserCreatePage() {
                   value={immediateAction}
                   onChange={(e) => setImmediateAction(e.target.value)}
                   placeholder="เช่น ติดป้าย Do Not Use และกั้นเขตชั่วคราวแล้ว"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#0F2942] focus:outline-none"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#005CA9] focus:outline-none"
                 />
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_IMMEDIATE_ACTIONS[language].map((chip) => (
@@ -698,7 +698,7 @@ export default function UserCreatePage() {
                   type="checkbox"
                   checked={runAiOcr}
                   onChange={(e) => setRunAiOcr(e.target.checked)}
-                  className="rounded border-slate-300 text-[#0F2942]"
+                  className="rounded border-slate-300 text-[#005CA9]"
                 />
                 <Sparkles className="w-3.5 h-3.5 text-[#D95D18]" />
                 <span>เรียก Gemini AI OCR อ่านข้อความจากภาพ/ลายมืออัตโนมัติ (ข้ามได้หากสัญญาณอ่อน)</span>
@@ -725,7 +725,7 @@ export default function UserCreatePage() {
                 <button
                   type="button"
                   onClick={() => setRoute('/user/review')}
-                  className="px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-medium hover:bg-[#163858] whitespace-nowrap"
+                  className="px-3 py-1.5 rounded-md bg-[#005CA9] text-white text-xs font-medium hover:bg-[#004A88] whitespace-nowrap"
                 >
                   ไปยืนยันต้นฉบับ ({feedback.socId})
                 </button>
@@ -747,7 +747,7 @@ export default function UserCreatePage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#D95D18] text-white text-sm font-semibold hover:bg-[#BF4E10] disabled:opacity-50 transition-colors whitespace-nowrap"
+              className="medco-btn-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold disabled:opacity-50 whitespace-nowrap"
             >
               <Send className="w-4 h-4" />
               {isSubmitting
@@ -767,23 +767,23 @@ export default function UserCreatePage() {
             <h3 className="text-sm font-semibold text-slate-900">เส้นทางของบัตร 1 ใบ (พิมพ์เขียวหน้า 2)</h3>
             <ol className="space-y-2.5 text-xs text-slate-600">
               <li className="flex items-start gap-2.5">
-                <span className="font-mono font-semibold text-[#D95D18]">01</span>
+                <span className="font-mono font-semibold text-[#005CA9] whitespace-nowrap shrink-0 w-10">01</span>
                 <span><strong className="text-slate-900">ร่าง / รอส่ง:</strong> เลือกกะ พื้นที่ ภาษา ถ่ายภาพ/เขียนบนจอ/Smart Form (ออฟไลน์เก็บลงอุปกรณ์)</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono font-semibold text-slate-500">02</span>
+                <span className="font-mono font-semibold text-slate-500 whitespace-nowrap shrink-0 w-10">02</span>
                 <span><strong className="text-slate-900">รับแล้ว:</strong> ออก <span className="font-mono">SOC ID</span> คงที่ตามรหัสคำขอ (ส่งซ้ำไม่เพิ่มบัตร)</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono font-semibold text-slate-500">03</span>
+                <span className="font-mono font-semibold text-slate-500 whitespace-nowrap shrink-0 w-10">03</span>
                 <span><strong className="text-slate-900">รอยืนยัน:</strong> ผู้เขียนตรวจเทียบภาพต้นฉบับกับข้อความที่ AI อ่านได้ก่อนแปล</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono font-semibold text-slate-500">04–06</span>
+                <span className="font-mono font-semibold text-slate-500 whitespace-nowrap shrink-0 w-10">04–06</span>
                 <span><strong className="text-slate-900">SSHE ตรวจรับรอง:</strong> ตรวจคำปฏิเสธ จัดหมวด ความเสี่ยง ซิงก์ Sheets และเปิดงานแก้ไข</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="font-mono font-semibold text-slate-500">07</span>
+                <span className="font-mono font-semibold text-slate-500 whitespace-nowrap shrink-0 w-10">07</span>
                 <span><strong className="text-slate-900">อนุมัติส่งรายงาน:</strong> Admin ตรวจฉบับจริงและผู้รับก่อนส่งอีเมลทุกฉบับ</span>
               </li>
             </ol>

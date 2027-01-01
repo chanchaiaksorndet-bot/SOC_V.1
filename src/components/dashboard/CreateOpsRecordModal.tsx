@@ -48,7 +48,7 @@ export function CreateOpsRecordModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4">
       <div className="w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden">
-        <div className="bg-[#0C1D30] text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="bg-[#0B1E33] text-white px-5 py-3.5 flex items-center justify-between">
           <h3 className="text-sm font-semibold">
             {mode === 'ptw' ? 'New Permit to Work (PTW)' : 'New SSHE Audit Finding'}
           </h3>

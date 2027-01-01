@@ -212,7 +212,7 @@ export default function DashboardPage() {
       {/* Header & Dual Dashboard Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#0B1526]">
             {activeTab === 'realtime'
               ? t.pages.dashboard.realtimeTitle
               : activeTab === 'sshe'
@@ -235,12 +235,12 @@ export default function DashboardPage() {
           {/* Shift Filter Dropdown (shown inline in RealtimeOpsDashboard Slicer Bar when on realtime tab) */}
           {activeTab !== 'realtime' && (
             <div className="inline-flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#0F2942] shrink-0" />
+              <Clock className="w-3.5 h-3.5 text-[#005CA9] shrink-0" />
               <select
                 aria-label="Shift Filter"
                 value={shiftFilter}
                 onChange={(e) => setShiftFilter(e.target.value as 'ALL' | 'Day' | 'Night')}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-400 focus:border-[#0F2942] focus:outline-none cursor-pointer"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:border-slate-400 focus:border-[#005CA9] focus:outline-none cursor-pointer"
               >
                 <option value="ALL">{t.pages.dashboard.shiftAll}</option>
                 <option value="Day">{t.pages.dashboard.shiftDay}</option>
@@ -254,8 +254,8 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('realtime')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                activeTab === 'realtime' ? 'bg-white text-[#0F2942] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
+                activeTab === 'realtime' ? 'bg-white text-[#005CA9] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Radio className="w-3.5 h-3.5 text-emerald-600" />
@@ -264,8 +264,8 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('sshe')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                activeTab === 'sshe' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
+                activeTab === 'sshe' ? 'bg-white text-[#005CA9] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
@@ -274,8 +274,8 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('ai')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                activeTab === 'ai' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
+                activeTab === 'ai' ? 'bg-white text-[#005CA9] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <Activity className="w-3.5 h-3.5" />
@@ -284,11 +284,11 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setActiveTab('uat')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                activeTab === 'uat' ? 'bg-white text-slate-900 shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
+                activeTab === 'uat' ? 'bg-white text-[#005CA9] shadow-xs font-semibold' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <ClipboardCheck className="w-3.5 h-3.5 text-[#D95D18]" />
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#005CA9]" />
               Pilot UAT
             </button>
           </div>
@@ -317,7 +317,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="bg-white border border-slate-200 rounded-lg p-5">
-              <div className="text-xs font-medium text-slate-500">ยอดรอตรวจ / รอยืนยัน (แยกต่างหาก)</div>
+              <div className="text-xs font-medium text-slate-500">ยอดรอตรวจ / รอยืนยัน</div>
               <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
                 {pendingReviewCards.length} <span className="text-xs font-normal text-slate-500">ใบ</span>
               </div>
@@ -375,7 +375,7 @@ export default function DashboardPage() {
                       </div>
                       <div className="w-full h-2.5 bg-slate-100 rounded-sm overflow-hidden">
                         <div
-                          className="h-full bg-[#0F2942] transition-all"
+                          className="h-full bg-[#005CA9] transition-all"
                           style={{ width: `${Math.max(4, item.sharePct)}%` }}
                         />
                       </div>
@@ -435,7 +435,7 @@ export default function DashboardPage() {
           <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#0F2942]" />
+                <Clock className="w-4 h-4 text-[#005CA9]" />
                 <h3 className="text-sm font-semibold text-slate-900">
                   ติดตามงานแก้ไขค้างและเกินกำหนด ({openActions.length} รายการ)
                 </h3>
@@ -443,7 +443,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setRoute('/admin/review')}
-                className="text-xs font-medium text-[#0F2942] hover:underline"
+                className="text-xs font-medium text-[#005CA9] hover:underline"
               >
                 เปิดโต๊ะตรวจ SSHE เพื่ออัปเดตงาน
               </button>

@@ -123,35 +123,39 @@ function WorkspaceShell() {
   };
 
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#0C1D30] text-slate-200">
-      {/* Brand Wordmark + MedcoEnergi Logo */}
-      <div className="px-4 py-3.5 border-b border-white/10 shrink-0 space-y-2.5">
+    <div className="flex flex-col h-full bg-white text-slate-700">
+      {/* Brand Wordmark + Seamless MedcoEnergi Logo (Executive Light) */}
+      <div className="px-5 pt-5 pb-4 border-b border-slate-900/[0.06] shrink-0 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="bg-white rounded-md px-3 py-1.5 shadow-xs inline-flex items-center max-w-[188px]">
-            <img
-              src="/medco-logo.png"
-              alt="MedcoEnergi"
-              className="h-9 w-auto object-contain"
-            />
-          </div>
+          <img
+            src="/medco-logo.png"
+            alt="MedcoEnergi"
+            className="h-11 w-auto object-contain select-none"
+          />
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1 text-slate-400 hover:text-white shrink-0"
+            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0 transition-colors"
             aria-label={t.common.closeMenu}
           >
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="flex items-center gap-2 min-w-0 px-0.5">
-          <Shield className="w-4 h-4 text-[#D95D18] shrink-0" />
-          <span className="font-bold text-sm tracking-tight text-white whitespace-nowrap">SMART SOC</span>
-          <span className="text-[10px] font-mono text-amber-300/90 px-1.5 py-0.5 rounded bg-white/8">MM-434</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Shield className="w-3.5 h-3.5 text-[#005CA9] shrink-0" />
+            <span className="font-semibold text-[12px] tracking-[0.02em] text-[#0B1526] whitespace-nowrap">
+              SMART SOC
+            </span>
+          </div>
+          <span className="text-[10px] font-mono font-semibold text-[#005CA9] px-2 py-0.5 rounded-full bg-[#EDF5FC] border border-[#005CA9]/15 tracking-wide">
+            MM-434
+          </span>
         </div>
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
         {(
           [
             { key: 'exec', heading: t.navGroups.exec },
@@ -160,7 +164,9 @@ function WorkspaceShell() {
           ] as const
         ).map((section) => (
           <div key={section.key} className="space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-medium text-slate-400">{section.heading}</div>
+            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              {section.heading}
+            </div>
             {NAV_ITEMS.filter((i) => i.group === section.key).map((item) => {
               const Icon = item.icon;
               const active = route === item.path;
@@ -173,18 +179,34 @@ function WorkspaceShell() {
                     setRoute(item.path);
                     setMobileMenuOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-md text-xs font-medium transition-colors ${
+                  className={`relative w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] transition-all ${
                     active
-                      ? 'bg-white/12 text-white'
-                      : 'text-slate-300 hover:bg-white/6 hover:text-white'
+                      ? 'bg-[#EDF5FC] text-[#005CA9] font-semibold shadow-[inset_0_0_0_1px_rgba(0,92,169,0.12)]'
+                      : 'text-slate-600 font-medium hover:bg-slate-900/[0.035] hover:text-[#0B1526]'
                   }`}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[#005CA9]"
+                    />
+                  )}
                   <span className="flex items-center gap-2.5 truncate">
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#F59E0B]' : 'text-slate-400'}`} />
+                    <Icon
+                      className={`w-[17px] h-[17px] shrink-0 transition-colors ${
+                        active ? 'text-[#005CA9]' : 'text-slate-400'
+                      }`}
+                    />
                     <span className="truncate">{t.navItems[item.path]}</span>
                   </span>
                   {count !== null && (
-                    <span className="font-mono text-[11px] tabular-nums text-amber-300 shrink-0">
+                    <span
+                      className={`font-mono text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full shrink-0 ${
+                        active
+                          ? 'bg-[#005CA9]/12 text-[#005CA9]'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
                       {count}
                     </span>
                   )}
@@ -196,30 +218,37 @@ function WorkspaceShell() {
       </nav>
 
       {/* Active Role / Offshore Rig Context Footer */}
-      <div className="p-4 border-t border-white/10 space-y-2.5 text-xs">
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="inline-flex items-center gap-1.5 text-slate-400">
-            <Database className="w-3.5 h-3.5" />
+      <div className="p-4 border-t border-slate-900/[0.06] bg-slate-50/70 space-y-2.5 text-xs">
+        <div className="flex items-center justify-between text-[11px] px-0.5">
+          <span className="inline-flex items-center gap-1.5 text-slate-500 font-medium">
+            <Database className="w-3.5 h-3.5 text-slate-400" />
             {t.common.databaseFiles}
           </span>
           <span
-            className={`font-mono font-medium ${
-              storageMode === 'postgres' ? 'text-emerald-300' : 'text-slate-400'
+            className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+              storageMode === 'postgres'
+                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/15'
+                : 'bg-slate-200/70 text-slate-600'
             }`}
           >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                storageMode === 'postgres' ? 'bg-emerald-500' : 'bg-slate-400'
+              }`}
+            />
             {storageMode === 'postgres'
               ? `PG · ${storageBackend === 's3' ? 'S3' : 'Priv'}`
-              : 'Demo Memory'}
+              : 'Demo'}
           </span>
         </div>
         {storageMode === 'postgres' && (
           isAuthenticatedSession ? (
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] text-emerald-200">
-              <span className="truncate">JWT: {activeUser.name}</span>
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900">
+              <span className="truncate font-medium">JWT: {activeUser.name}</span>
               <button
                 type="button"
                 onClick={() => void logoutSession()}
-                className="inline-flex items-center gap-1 text-emerald-100 hover:text-white shrink-0"
+                className="inline-flex items-center gap-1 text-emerald-700 hover:text-emerald-950 shrink-0 font-semibold"
                 title={t.common.signOut}
               >
                 <LogOut className="w-3 h-3" />
@@ -230,7 +259,7 @@ function WorkspaceShell() {
             <button
               type="button"
               onClick={() => setShowLoginModal(true)}
-              className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#D95D18]/20 border border-[#D95D18]/50 text-amber-200 hover:bg-[#D95D18]/30 text-xs font-medium"
+              className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#005CA9]/25 text-[#005CA9] hover:bg-[#EDF5FC] text-xs font-semibold shadow-2xs transition-colors"
             >
               <LogIn className="w-3.5 h-3.5" />
               {t.common.signInJwt}
@@ -239,14 +268,14 @@ function WorkspaceShell() {
         )}
         {!isAuthenticatedSession && (
           <div>
-            <label htmlFor="role-switcher" className="block text-[11px] text-slate-400 mb-1">
+            <label htmlFor="role-switcher" className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1 px-0.5">
               {t.common.roleSwitcherLabel}
             </label>
             <select
               id="role-switcher"
               value={activeUser.id}
               onChange={(e) => setActiveUserById(e.target.value)}
-              className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 shadow-2xs focus:border-[#005CA9] focus:ring-2 focus:ring-[#005CA9]/15 focus:outline-none transition-shadow"
             >
               {DEMO_USERS.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -260,14 +289,18 @@ function WorkspaceShell() {
         <button
           type="button"
           onClick={() => setIsOfflineSimulated(!isOfflineSimulated)}
-          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs font-medium transition-colors ${
+          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
             isOfflineSimulated
-              ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
-              : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-white border-slate-200/90 text-slate-600 hover:bg-slate-50 shadow-2xs'
           }`}
         >
           <span className="flex items-center gap-2 truncate">
-            {isOfflineSimulated ? <WifiOff className="w-3.5 h-3.5 shrink-0" /> : <Wifi className="w-3.5 h-3.5 shrink-0" />}
+            {isOfflineSimulated ? (
+              <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            ) : (
+              <Wifi className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            )}
             <span className="truncate">
               {isOfflineSimulated ? t.common.offlineSimLabel : t.common.onlineLabel}
             </span>
@@ -276,8 +309,8 @@ function WorkspaceShell() {
 
         {passcodeRequired && (
           <div>
-            <label htmlFor="ai-passcode" className="flex items-center gap-1 text-[11px] text-amber-300 mb-1">
-              <KeyRound className="w-3 h-3" />
+            <label htmlFor="ai-passcode" className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1 px-0.5">
+              <KeyRound className="w-3 h-3 text-[#005CA9]" />
               {t.common.passcodeLabel}
             </label>
             <input
@@ -289,7 +322,7 @@ function WorkspaceShell() {
                 setStoredPasscode(e.target.value);
               }}
               placeholder={t.common.passcodePlaceholder}
-              className="w-full rounded-md border border-white/15 bg-[#122943] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200/90 bg-white px-2.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 shadow-2xs focus:border-[#005CA9] focus:ring-2 focus:ring-[#005CA9]/15 focus:outline-none"
             />
           </div>
         )}
@@ -298,19 +331,19 @@ function WorkspaceShell() {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F6F8FA] text-[#0F172A]">
-      {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-[256px] shrink-0 border-r border-slate-200 sticky top-0 h-screen">
+    <div className="min-h-screen flex bg-transparent text-[#0B1526]">
+      {/* Desktop Fixed Sidebar (Executive Light) */}
+      <aside className="hidden lg:block w-[262px] shrink-0 border-r border-slate-900/[0.06] bg-white sticky top-0 h-screen">
         {renderSidebarContent()}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-[272px] max-w-[82vw] h-full shadow-xl">{renderSidebarContent()}</div>
+          <div className="w-[276px] max-w-[84vw] h-full shadow-2xl">{renderSidebarContent()}</div>
           <button
             type="button"
-            className="flex-1 bg-slate-950/50"
+            className="flex-1 bg-slate-950/35 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
             aria-label="ปิดเมนู"
           />
@@ -319,25 +352,28 @@ function WorkspaceShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Clean SaaS Top Bar: Breadcrumb on left + Flag Language Switcher & Primary CTA on right */}
-        <header className="h-14 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+        {/* Frosted Glass Top Bar */}
+        <header className="h-16 bg-white/80 backdrop-blur-xl border-b border-slate-900/[0.06] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50"
+              className="lg:hidden p-2 rounded-xl border border-slate-200/80 bg-white text-slate-700 hover:bg-slate-50 shadow-2xs"
               aria-label={t.common.openMenu}
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="text-sm font-medium text-slate-800 truncate">
-              <span className="text-slate-400 font-normal">SMART SOC / </span>
-              <span>{t.routeTitles[route]}</span>
+            <div className="flex items-center gap-2 text-sm min-w-0">
+              <span className="text-slate-400 font-medium hidden sm:inline">SMART SOC</span>
+              <span className="text-slate-300 hidden sm:inline">/</span>
+              <span className="font-semibold text-[#0B1526] truncate tracking-[-0.01em]">
+                {t.routeTitles[route]}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <span className="hidden xl:inline text-xs text-slate-500 truncate max-w-[260px]">
+          <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+            <span className="hidden xl:inline text-xs font-medium text-slate-500 truncate max-w-[240px]">
               {activeUser.name}
             </span>
             <div className="hidden sm:block">
@@ -349,7 +385,7 @@ function WorkspaceShell() {
             <button
               type="button"
               onClick={() => setRoute('/user/create')}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg bg-[#D95D18] text-white text-xs font-semibold hover:bg-[#BF4E10] transition-colors whitespace-nowrap shrink-0"
+              className="medco-btn-primary inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{t.common.createSocCta}</span>
@@ -358,20 +394,20 @@ function WorkspaceShell() {
         </header>
 
         {/* Active Page Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1320px] w-full mx-auto space-y-4">
+        <main className="flex-1 px-4 sm:px-6 lg:px-10 py-6 sm:py-8 max-w-[1360px] w-full mx-auto space-y-5">
           {isDeviceOffline && (
-            <div className="rounded-lg bg-amber-50 border border-amber-300 px-4 py-2.5 text-xs text-amber-950 flex items-center gap-2">
+            <div className="rounded-xl bg-amber-50/90 border border-amber-200 px-4 py-3 text-xs text-amber-950 flex items-center gap-2 shadow-2xs">
               <WifiOff className="w-4 h-4 text-amber-700 shrink-0" />
               <span>{t.common.offlineBanner}</span>
             </div>
           )}
           {autoSyncNotice && (
-            <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs text-emerald-950 flex items-center justify-between gap-3">
+            <div className="rounded-xl bg-emerald-50/90 border border-emerald-200 px-4 py-3 text-xs text-emerald-950 flex items-center justify-between gap-3 shadow-2xs">
               <span>{isSyncingDrafts ? t.common.syncingDrafts : autoSyncNotice}</span>
               <button
                 type="button"
                 onClick={clearAutoSyncNotice}
-                className="text-emerald-800 hover:underline shrink-0"
+                className="text-emerald-800 hover:underline font-semibold shrink-0"
               >
                 {t.common.close}
               </button>
@@ -379,7 +415,7 @@ function WorkspaceShell() {
           )}
           <Suspense
             fallback={
-              <div className="bg-white border border-slate-200 rounded-lg p-10 text-center text-xs text-slate-500 animate-pulse">
+              <div className="medco-surface rounded-2xl p-12 text-center text-xs text-slate-500 animate-pulse">
                 Loading SMART SOC module...
               </div>
             }
@@ -394,33 +430,34 @@ function WorkspaceShell() {
           </Suspense>
         </main>
 
-        {/* Corporate Ownership & Policy Footer */}
-        <footer className="bg-[#0C1D30] text-slate-300 px-4 sm:px-6 lg:px-8 py-4 mt-8 border-t border-white/10">
-          <div className="max-w-[1320px] mx-auto border-t border-white/15 pt-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="inline-flex items-center gap-2 font-semibold text-white">
-                <span className="bg-white rounded px-1.5 py-0.5 inline-flex items-center">
-                  <img src="/medco-logo.png" alt="MedcoEnergi" className="h-5 w-auto object-contain" />
+        {/* Minimal Executive Light Corporate Footer */}
+        <footer className="mt-10 border-t border-slate-900/[0.06] bg-white/70 backdrop-blur-sm px-4 sm:px-6 lg:px-10 py-5">
+          <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-5">
+              <span className="inline-flex items-center gap-2.5 font-semibold text-[#0B1526]">
+                <img src="/medco-logo.png" alt="MedcoEnergi" className="h-6 w-auto object-contain" />
+                <span className="h-3.5 w-px bg-slate-200" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1.5 text-slate-600 font-medium">
+                  <Shield className="w-3.5 h-3.5 text-[#005CA9]" />
+                  SMART SOC · MM-434
                 </span>
-                <Shield className="w-3.5 h-3.5 text-[#D95D18]" />
-                SMART SOC · MM-434
               </span>
               <button
                 type="button"
                 onClick={() => setPolicyModal('privacy')}
-                className="text-slate-300 hover:text-white transition-colors"
+                className="text-slate-500 hover:text-[#005CA9] transition-colors font-medium"
               >
                 Privacy Policy
               </button>
               <button
                 type="button"
                 onClick={() => setPolicyModal('cookies')}
-                className="text-slate-300 hover:text-white transition-colors"
+                className="text-slate-500 hover:text-[#005CA9] transition-colors font-medium"
               >
                 Cookies Policy
               </button>
             </div>
-            <div className="text-slate-200 font-medium tracking-wide text-center sm:text-right">
+            <div className="text-slate-500 font-medium tracking-wide text-center sm:text-right">
               2026 © CHANCHAI AKSORNDET. All Rights Reserved.
             </div>
           </div>
@@ -429,8 +466,8 @@ function WorkspaceShell() {
 
       {/* Privacy / Cookies Policy Modal */}
       {policyModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl p-6 space-y-3">
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-900/[0.06] shadow-[0_24px_60px_-16px_rgba(11,21,38,0.22)] p-6 space-y-3.5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-slate-900">
                 {policyModal === 'privacy' ? 'Privacy Policy — Offshore SSHE Data' : 'Cookies Policy — Session & Offline Storage'}
@@ -458,7 +495,7 @@ function WorkspaceShell() {
               <button
                 type="button"
                 onClick={() => setPolicyModal(null)}
-                className="px-3 py-1.5 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858]"
+                className="medco-btn-primary px-4 py-1.5 rounded-full text-xs font-semibold"
               >
                 {t.common.close}
               </button>
@@ -469,10 +506,14 @@ function WorkspaceShell() {
 
       {/* Real JWT Authentication Modal */}
       {showLoginModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl p-6 space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-900/[0.06] shadow-[0_24px_60px_-16px_rgba(11,21,38,0.22)] p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">{t.loginModal.title}</h2>
+              <div className="flex items-center gap-2.5">
+                <img src="/medco-logo.png" alt="MedcoEnergi" className="h-7 w-auto object-contain" />
+                <span className="h-4 w-px bg-slate-200" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#0B1526]">{t.loginModal.title}</h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowLoginModal(false)}
@@ -521,7 +562,7 @@ function WorkspaceShell() {
                 <button
                   type="submit"
                   disabled={loginBusy}
-                  className="px-4 py-2 rounded-md bg-[#0F2942] text-white text-xs font-semibold hover:bg-[#163858] disabled:opacity-50"
+                  className="medco-btn-primary px-5 py-2 rounded-full text-xs font-semibold disabled:opacity-50"
                 >
                   {loginBusy ? t.loginModal.submitting : t.loginModal.submit}
                 </button>

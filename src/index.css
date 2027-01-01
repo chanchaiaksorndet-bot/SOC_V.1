@@ -3,16 +3,99 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", "IBM Plex Sans Thai", "Noto Sans JP", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Medco Executive Light Design Tokens */
+  --color-medco-blue: #005CA9;
+  --color-medco-blue-hover: #004A88;
+  --color-medco-blue-soft: #EDF5FC;
+  --color-medco-sky: #3898EC;
+  --color-medco-ink: #0B1526;
+  --color-medco-canvas: #F6F8FB;
+}
+
+:root {
+  --medco-shadow-xs: 0 1px 2px rgba(11, 21, 38, 0.04);
+  --medco-shadow-card: 0 1px 2px rgba(11, 21, 38, 0.03), 0 4px 16px -4px rgba(11, 21, 38, 0.045);
+  --medco-shadow-elevated: 0 2px 6px rgba(11, 21, 38, 0.04), 0 12px 32px -8px rgba(11, 21, 38, 0.08);
+  --medco-shadow-cta: 0 1px 2px rgba(0, 92, 169, 0.24), 0 6px 16px -4px rgba(0, 92, 169, 0.3);
+  --medco-border-hairline: rgba(15, 23, 42, 0.065);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #F6F8FB;
+    color: #0B1526;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #F6F8FB;
+    background-image:
+      radial-gradient(ellipse 80% 420px at 50% -120px, rgba(0, 92, 169, 0.055), transparent 70%),
+      radial-gradient(ellipse 40% 300px at 95% 0%, rgba(56, 152, 236, 0.035), transparent 65%);
+    background-attachment: fixed;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Executive Light Surface Elevation */
+@layer components {
+  .medco-surface {
+    background-color: #FFFFFF;
+    border: 1px solid var(--medco-border-hairline);
+    box-shadow: var(--medco-shadow-card);
+  }
+
+  .medco-btn-primary {
+    background: linear-gradient(180deg, #0066BB 0%, #00569E 100%);
+    color: #FFFFFF;
+    box-shadow: var(--medco-shadow-cta);
+    transition: transform 140ms ease, box-shadow 140ms ease, filter 140ms ease;
+  }
+
+  .medco-btn-primary:hover {
+    filter: brightness(1.04);
+    box-shadow: 0 2px 4px rgba(0, 92, 169, 0.28), 0 8px 20px -4px rgba(0, 92, 169, 0.36);
+    transform: translateY(-0.5px);
+  }
+
+  .medco-btn-primary:active {
+    transform: translateY(0);
+  }
+
+  /* Elevate crisp white cards inside main workspace automatically for Quiet Luxury feel */
+  main .bg-white.border.border-slate-200 {
+    border-color: rgba(15, 23, 42, 0.065);
+    border-radius: 0.875rem;
+    box-shadow: var(--medco-shadow-card);
+  }
+
+  main .bg-white.border.border-slate-200.rounded-lg,
+  main .bg-white.border.border-slate-200.rounded-xl {
+    border-radius: 0.875rem;
+  }
+
+  /* Softer architectural segmented controls */
+  main .bg-slate-100.rounded-lg {
+    background-color: rgba(15, 23, 42, 0.045);
+    border: 1px solid rgba(15, 23, 42, 0.04);
+    border-radius: 0.75rem;
+  }
+
+  /* Crisp hairline table dividers */
+  main table thead tr {
+    background-color: #F8FAFC;
+    border-bottom-color: rgba(15, 23, 42, 0.07);
+  }
+
+  main table tbody tr {
+    transition: background-color 120ms ease;
   }
 }
 
@@ -27,12 +110,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(100, 116, 139, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

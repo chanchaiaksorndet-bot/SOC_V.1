@@ -385,9 +385,12 @@ export default function AdminReviewPage() {
               {scopedCards.map((card) => {
                 const active = currentCard?.soc_id === card.soc_id;
                 const st = STATUS_META[card.status];
+                const englishDraft = (card.approved_en || card.translation_draft || '').trim();
+                const needsTranslation = card.status === '04_pending_review' && !englishDraft;
                 const hasDrop =
                   card.status === '04_pending_review' &&
-                  hasNegationMismatch(card.confirmed_text || card.raw_text, card.translation_draft);
+                  Boolean(englishDraft) &&
+                  hasNegationMismatch(card.confirmed_text || card.raw_text, englishDraft);
                 return (
                   <button
                     key={card.soc_id}
@@ -400,9 +403,11 @@ export default function AdminReviewPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-semibold text-slate-900">{card.soc_id}</span>
                       <span
-                        className={`text-[11px] font-medium ${
+                        className={`text-[11px] font-medium whitespace-nowrap ${
                           hasDrop
                             ? 'text-red-700 font-semibold'
+                            : needsTranslation
+                            ? 'text-sky-700 dark:text-sky-300 font-semibold'
                             : st.tone === 'green'
                             ? 'text-emerald-700'
                             : st.tone === 'red'
@@ -410,7 +415,11 @@ export default function AdminReviewPage() {
                             : 'text-slate-600'
                         }`}
                       >
-                        {hasDrop ? 'พบคำปฏิเสธหาย (T02)' : `${st.code} · ${st.labelTh}`}
+                        {hasDrop
+                          ? 'พบคำปฏิเสธหาย (T02)'
+                          : needsTranslation
+                          ? 'รอคำแปลภาษาอังกฤษ'
+                          : `${st.code} · ${st.labelTh}`}
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-700 line-clamp-2">{card.confirmed_text || card.raw_text}</p>
@@ -484,6 +493,17 @@ export default function AdminReviewPage() {
                       โหลดรุ่นล่าสุด (r{currentCard.revision})
                     </button>
                   )}
+                </div>
+              )}
+
+              {/* Pending Translation calm notice (prevents false-positive T02 alarm on blank box) */}
+              {canModify && currentCard.status === '04_pending_review' && !approvedEn.trim() && (
+                <div className="rounded-lg bg-sky-100 border border-sky-200 px-4 py-2.5 flex items-start gap-2.5 text-xs text-sky-900">
+                  <Sparkles className="w-4 h-4 text-[#005CA9] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold">รอคำแปลภาษาอังกฤษ:</span>{' '}
+                    กดปุ่ม <span className="font-semibold">&ldquo;แปลใหม่ด้วย Gemini AI&rdquo;</span> ด้านขวา (กรอก PASSCODE ที่มุมล่างซ้ายก่อน) หรือพิมพ์คำแปลภาษาอังกฤษเองก่อนกดอนุมัติ
+                  </div>
                 </div>
               )}
 

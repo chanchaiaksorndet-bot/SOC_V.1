@@ -46,6 +46,9 @@ test('T02 Negation Guard catches dropped Thai negation ("ยังไม่ไ�
   assert.ok(detectNegationTerms(source).includes('ยังไม่ได้'));
   assert.equal(hasNegationMismatch(source, badTranslation), true);
   assert.equal(hasNegationMismatch(source, goodTranslation), false);
+  // Empty / whitespace-only translation is pending translation, not a dropped negation
+  assert.equal(hasNegationMismatch(source, ''), false);
+  assert.equal(hasNegationMismatch(source, '   '), false);
 });
 
 test('T02 Negation Guard catches dropped Malay negation ("belum" / "tidak")', () => {

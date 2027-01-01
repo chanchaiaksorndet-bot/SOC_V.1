@@ -77,6 +77,8 @@ export function detectNegationTerms(text: string): string[] {
  * that exists in the source text (Blueprint Page 2 example: "ยังไม่ได้" missing "not yet").
  */
 export function hasNegationMismatch(sourceText: string, englishText: string): boolean {
+  // Empty / untranslated text is "pending translation", not a dropped negation
+  if (!englishText || !englishText.trim()) return false;
   const srcNegs = detectNegationTerms(sourceText);
   if (srcNegs.length === 0) return false;
   const enNegs = detectNegationTerms(englishText);

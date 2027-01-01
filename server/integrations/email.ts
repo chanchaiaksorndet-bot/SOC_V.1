@@ -279,6 +279,8 @@ export interface EmailDispatchResult {
 export async function sendApprovedReportEmail(params: {
   report: DbReportPackage;
   html: string;
+  replyTo?: string;
+  cc?: string[];
 }): Promise<EmailDispatchResult> {
   // Blueprint Page 8 (T06): Prevent accidental external email dispatch in staging/DR unless explicitly enabled
   if (!isEmailSendingEnabled() || !isEmailProviderConfigured()) {
@@ -289,7 +291,31 @@ export async function sendApprovedReportEmail(params: {
     };
   }
 
-  const subject = `[SMART SOC ${params.report.cadence}] ${params.report.siteId} — ${params.report.periodLabel} (${params.report.reportId} v${params.report.reportVersion})`;
+  const replyTo = (params.replyTo || process.env.EMAIL_REPLY_TO || '').trim();
+  const toLower = new Set(params.report.recipientList.map((e) => e.trim().toLowerCase()));
+  const ccUnique: string[] = [];
+  const ccSeen = new Set<string>();
+  for (const addr of params.cc || []) {
+    const clean = addr.trim();
+    const key = clean.toLowerCase();
+    if (!clean || toLower.has(key) || ccSeen.has(key)) continue;
+    ccSeen.add(key);
+    ccUnique.push(clean);
+  }
+
+  const payload: Record<string, unknown> = {
+    from: process.env.EMAIL_FROM!.trim(),
+    to: params.report.recipientList,
+    subject: `[SMART SOC ${params.report.cadence}] ${params.report.siteId} — ${params.report.periodLabel} (${params.report.reportId} v${params.report.reportVersion})`,
+    html: params.html,
+  };
+  if (ccUnique.length > 0) {
+    payload.cc = ccUnique;
+  }
+  if (replyTo) {
+    payload.reply_to = replyTo;
+  }
+
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -297,12 +323,7 @@ export async function sendApprovedReportEmail(params: {
       'Content-Type': 'application/json',
       'Idempotency-Key': `${params.report.reportId}-v${params.report.reportVersion}-${params.report.approvalHash || 'na'}`,
     },
-    body: JSON.stringify({
-      from: process.env.EMAIL_FROM!.trim(),
-      to: params.report.recipientList,
-      subject,
-      html: params.html,
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {

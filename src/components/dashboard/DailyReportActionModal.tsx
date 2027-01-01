@@ -14,6 +14,7 @@ import { useSocStore } from '../../context/SocStore';
 import { apiUrl, getApiHeaders, type ApiHealthInfo } from '../../lib/api';
 import { computeReportApprovalHash } from '../../lib/cer';
 import {
+  DEFAULT_REPORT_EMAIL_CONFIG,
   computeDefaultPeriodLabel,
   openPrintableDailyReport,
   parseRecipientEmails,
@@ -76,13 +77,16 @@ export function DailyReportActionModal({
     const matched = recipients
       .filter((r) => filters.site === 'ALL' || r.site_id === 'ALL' || r.site_id === filters.site)
       .filter((r) => r.cadences.includes('Daily'))
+      .filter((r) => !r.email.toLowerCase().endsWith('@offshore-ops.example'))
       .map((r) => r.email);
-    const list = matched.length > 0 ? matched : recipients.map((r) => r.email);
-    return Array.from(new Set(list)).join(', ');
+    const merged = [...DEFAULT_REPORT_EMAIL_CONFIG.to, ...matched];
+    return Array.from(new Set(merged)).join(', ');
   }, [recipients, filters.site]);
 
   const [periodLabel, setPeriodLabel] = useState(defaultPeriod);
+  const [senderReplyTo, setSenderReplyTo] = useState<string>(DEFAULT_REPORT_EMAIL_CONFIG.senderReplyTo);
   const [recipientInput, setRecipientInput] = useState(defaultRecipients);
+  const [ccInput, setCcInput] = useState<string>(DEFAULT_REPORT_EMAIL_CONFIG.cc.join(', '));
   const [summaryNote, setSummaryNote] = useState('');
   const [includePdfFlag, setIncludePdfFlag] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -97,7 +101,9 @@ export function DailyReportActionModal({
   useEffect(() => {
     if (!mode) return;
     setPeriodLabel(defaultPeriod);
+    setSenderReplyTo(DEFAULT_REPORT_EMAIL_CONFIG.senderReplyTo);
     setRecipientInput(defaultRecipients);
+    setCcInput(DEFAULT_REPORT_EMAIL_CONFIG.cc.join(', '));
     setSummaryNote('');
     setIncludePdfFlag(true);
     setError('');
@@ -137,6 +143,8 @@ export function DailyReportActionModal({
   }, [cards, socRows, approvedCardIds]);
 
   const parsedRecipients = useMemo(() => parseRecipientEmails(recipientInput), [recipientInput]);
+  const parsedCc = useMemo(() => parseRecipientEmails(ccInput), [ccInput]);
+  const parsedReplyTo = useMemo(() => parseRecipientEmails(senderReplyTo), [senderReplyTo]);
 
   const previewHash = useMemo(() => {
     if (approvedCardIds.length === 0 || parsedRecipients.valid.length === 0) return '';
@@ -185,7 +193,9 @@ export function DailyReportActionModal({
       summaryNote: summaryNote.trim(),
       approvalHash: hash,
       statusLabel,
+      senderReplyTo: parsedReplyTo.valid[0] || undefined,
       recipientList: parsedRecipients.valid,
+      ccList: parsedCc.valid,
       lang: uiLang,
       filters,
       socRows,
@@ -207,8 +217,16 @@ export function DailyReportActionModal({
       setError('กรุณาระบุชื่อรอบรายงาน (อย่างน้อย 2 ตัวอักษร)');
       return;
     }
+    if (senderReplyTo.trim() && (parsedReplyTo.invalid.length > 0 || parsedReplyTo.valid.length !== 1)) {
+      setError('รูปแบบอีเมลผู้ส่ง (Sender / Reply-To) ไม่ถูกต้อง (ระบุได้ 1 อีเมล)');
+      return;
+    }
     if (parsedRecipients.invalid.length > 0) {
-      setError(`รูปแบบอีเมลไม่ถูกต้อง: ${parsedRecipients.invalid.join(', ')}`);
+      setError(`รูปแบบอีเมลผู้รับ (To) ไม่ถูกต้อง: ${parsedRecipients.invalid.join(', ')}`);
+      return;
+    }
+    if (parsedCc.invalid.length > 0) {
+      setError(`รูปแบบอีเมล CC ไม่ถูกต้อง: ${parsedCc.invalid.join(', ')}`);
       return;
     }
     if (parsedRecipients.valid.length === 0) {
@@ -270,9 +288,17 @@ export function DailyReportActionModal({
           }
           finalHash = approveJson.report?.approval_hash;
 
+          const sendPayload: Record<string, unknown> = {};
+          if (parsedReplyTo.valid[0]) sendPayload.reply_to = parsedReplyTo.valid[0];
+          if (parsedCc.valid.length > 0) sendPayload.cc = parsedCc.valid;
+
           const sendRes = await fetch(
             apiUrl(`/api/reports/${encodeURIComponent(reportId)}/send`),
-            { method: 'POST', headers: actorHeaders }
+            {
+              method: 'POST',
+              headers: actorHeaders,
+              body: JSON.stringify(sendPayload),
+            }
           );
           const sendJson = (await sendRes.json().catch(() => ({}))) as {
             provider_status?: string;
@@ -471,20 +497,56 @@ export function DailyReportActionModal({
               </div>
 
               <div>
+                <label htmlFor="dr-sender" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                  อีเมลผู้ส่ง / ตอบกลับ (Sender / Reply-To)
+                </label>
+                <input
+                  id="dr-sender"
+                  type="email"
+                  value={senderReplyTo}
+                  onChange={(e) => setSenderReplyTo(e.target.value)}
+                  placeholder="a_chanchai@hotmail.com"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#081221] px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#005CA9] dark:focus:border-sky-400 focus:outline-none"
+                />
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                  ส่งออกผ่าน Resend ด้วย <code className="font-mono">EMAIL_FROM</code> (SPF/DKIM) และตั้งค่า <code className="font-mono">reply_to</code> ไปยังอีเมลนี้
+                </div>
+              </div>
+
+              <div>
                 <label htmlFor="dr-recipients" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                  อีเมลผู้รับ (คั่นด้วย , หรือขึ้นบรรทัดใหม่)
+                  อีเมลผู้รับหลัก (To — คั่นด้วย , หรือขึ้นบรรทัดใหม่)
                 </label>
                 <textarea
                   id="dr-recipients"
                   rows={2}
                   value={recipientInput}
                   onChange={(e) => setRecipientInput(e.target.value)}
-                  placeholder="sshe.lead@company.local, oim@company.local"
+                  placeholder="chanchaiaksorndet@gmail.com"
                   className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#081221] px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#005CA9] dark:focus:border-sky-400 focus:outline-none"
                 />
                 {parsedRecipients.invalid.length > 0 && (
                   <div className="text-[10.5px] text-red-600 dark:text-red-300 mt-1">
                     อีเมลไม่ถูกต้อง: {parsedRecipients.invalid.join(', ')}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="dr-cc" className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                  อีเมลสำเนา (CC — คั่นด้วย , หรือขึ้นบรรทัดใหม่)
+                </label>
+                <input
+                  id="dr-cc"
+                  type="text"
+                  value={ccInput}
+                  onChange={(e) => setCcInput(e.target.value)}
+                  placeholder="a_chanchai@hotmail.com"
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-[#081221] px-3 py-2 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#005CA9] dark:focus:border-sky-400 focus:outline-none"
+                />
+                {parsedCc.invalid.length > 0 && (
+                  <div className="text-[10.5px] text-red-600 dark:text-red-300 mt-1">
+                    อีเมล CC ไม่ถูกต้อง: {parsedCc.invalid.join(', ')}
                   </div>
                 )}
               </div>

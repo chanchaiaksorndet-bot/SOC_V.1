@@ -27,6 +27,14 @@ const patchReportSchema = z.object({
   include_pdf_attachment: z.boolean().optional(),
 });
 
+const sendReportBodySchema = z
+  .object({
+    async: z.boolean().optional(),
+    reply_to: z.string().trim().email().optional(),
+    cc: z.array(z.string().trim().email()).max(20).optional(),
+  })
+  .optional();
+
 export function createReportsRouter(): Router {
   const router = Router();
   router.use(requireDatabase);
@@ -310,13 +318,26 @@ export function createReportsRouter(): Router {
       });
     }
 
-    if (req.body?.async === true) {
+    const parsedSend = sendReportBodySchema.safeParse(req.body);
+    if (!parsedSend.success) {
+      return res.status(400).json({
+        error: 'ข้อมูลอีเมลผู้ส่ง/CC ไม่ถูกต้อง',
+        details: parsedSend.error.flatten().fieldErrors,
+      });
+    }
+    const sendOptions = parsedSend.data || {};
+
+    if (sendOptions.async === true) {
       const { job, deduplicated } = await enqueueJob({
         jobType: 'report_dispatch',
         siteId: existing.siteId,
         dedupeKey: `report_dispatch:${existing.reportId}:v${existing.reportVersion}:${currentHash}`,
         priority: 8,
-        payload: { report_id: existing.reportId },
+        payload: {
+          report_id: existing.reportId,
+          ...(sendOptions.reply_to ? { reply_to: sendOptions.reply_to } : {}),
+          ...(sendOptions.cc && sendOptions.cc.length > 0 ? { cc: sendOptions.cc } : {}),
+        },
       });
       return res.status(202).json({
         queued: true,
@@ -336,7 +357,12 @@ export function createReportsRouter(): Router {
     ]);
 
     const html = renderReportHtml(existing, includedCards, includedActions);
-    const dispatch = await sendApprovedReportEmail({ report: existing, html });
+    const dispatch = await sendApprovedReportEmail({
+      report: existing,
+      html,
+      replyTo: sendOptions.reply_to,
+      cc: sendOptions.cc,
+    });
 
     const now = new Date();
     const updated = await db.transaction(async (tx) => {

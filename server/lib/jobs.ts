@@ -309,7 +309,16 @@ async function executeJob(job: DbBackgroundJob): Promise<Record<string, unknown>
         : [];
 
     const html = renderReportHtml(report, includedCards, includedActions);
-    const dispatch = await sendApprovedReportEmail({ report, html });
+    const payloadReplyTo = typeof job.payload?.reply_to === 'string' ? job.payload.reply_to : undefined;
+    const payloadCc = Array.isArray(job.payload?.cc)
+      ? job.payload.cc.filter((item): item is string => typeof item === 'string')
+      : undefined;
+    const dispatch = await sendApprovedReportEmail({
+      report,
+      html,
+      replyTo: payloadReplyTo,
+      cc: payloadCc,
+    });
 
     const now = new Date();
     await db.transaction(async (tx) => {

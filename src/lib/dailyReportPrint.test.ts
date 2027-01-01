@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_REPORT_EMAIL_CONFIG,
   buildExecutiveDailyReportHtml,
   computeDefaultPeriodLabel,
   parseRecipientEmails,
@@ -78,4 +79,37 @@ test('buildExecutiveDailyReportHtml escapes XSS payloads and renders counts & ha
   assert.ok(html.includes('abc123sha256'));
   assert.ok(html.includes('Damaged sling &lt;svg onload=alert(3)&gt;'));
   assert.ok(html.includes('2026 © CHANCHAI AKSORNDET. All Rights Reserved.'));
+});
+
+test('DEFAULT_REPORT_EMAIL_CONFIG and print HTML render Sender/Reply-To, To, and CC safely', () => {
+  assert.equal(DEFAULT_REPORT_EMAIL_CONFIG.senderReplyTo, 'a_chanchai@hotmail.com');
+  assert.deepEqual(DEFAULT_REPORT_EMAIL_CONFIG.to, ['chanchaiaksorndet@gmail.com']);
+  assert.deepEqual(DEFAULT_REPORT_EMAIL_CONFIG.cc, ['a_chanchai@hotmail.com']);
+
+  const html = buildExecutiveDailyReportHtml({
+    periodLabel: '2027-01-01 (MM-434 · All Shifts)',
+    generatedBy: 'Admin',
+    senderReplyTo: 'a_chanchai@hotmail.com',
+    recipientList: ['chanchaiaksorndet@gmail.com'],
+    ccList: ['a_chanchai@hotmail.com'],
+    lang: 'th',
+    filters: {
+      site: 'MM-434',
+      shift: 'ALL',
+      dateFrom: '',
+      dateTo: '',
+      selectedDate: null,
+      severity: null,
+      highRiskOnly: false,
+      activeChipLabels: [],
+    },
+    socRows: [],
+    ptwRows: [],
+    socPendingRows: [],
+    auditRows: [],
+  });
+
+  assert.ok(html.includes('From / Reply-To:</strong> a_chanchai@hotmail.com'));
+  assert.ok(html.includes('To:</strong> chanchaiaksorndet@gmail.com'));
+  assert.ok(html.includes('CC:</strong> a_chanchai@hotmail.com'));
 });

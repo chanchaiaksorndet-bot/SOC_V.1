@@ -12,6 +12,12 @@ export interface DailyReportFilterSnapshot {
   activeChipLabels: string[];
 }
 
+export const DEFAULT_REPORT_EMAIL_CONFIG = {
+  senderReplyTo: 'a_chanchai@hotmail.com',
+  to: ['chanchaiaksorndet@gmail.com'],
+  cc: ['a_chanchai@hotmail.com'],
+} as const;
+
 export interface DailyReportPrintInput {
   reportId?: string;
   periodLabel: string;
@@ -20,7 +26,9 @@ export interface DailyReportPrintInput {
   summaryNote?: string;
   approvalHash?: string;
   statusLabel?: string;
+  senderReplyTo?: string;
   recipientList?: string[];
+  ccList?: string[];
   lang: UiLanguage;
   filters: DailyReportFilterSnapshot;
   socRows: SocLiveCardRow[];
@@ -520,7 +528,9 @@ export function buildExecutiveDailyReportHtml(input: DailyReportPrintInput): str
       <div class="footer">
         <div>
           <span style="font-family:monospace;"><strong>${escapePrintHtml(L.fingerprint)}:</strong> ${escapePrintHtml(input.approvalHash || 'PREVIEW / UNAPPROVED')}</span>
-          ${input.recipientList && input.recipientList.length > 0 ? ` · <strong>${escapePrintHtml(L.recipients)}:</strong> ${escapePrintHtml(input.recipientList.join(', '))}` : ''}
+          ${input.senderReplyTo ? ` · <strong>From / Reply-To:</strong> ${escapePrintHtml(input.senderReplyTo)}` : ''}
+          ${input.recipientList && input.recipientList.length > 0 ? ` · <strong>To:</strong> ${escapePrintHtml(input.recipientList.join(', '))}` : ''}
+          ${input.ccList && input.ccList.length > 0 ? ` · <strong>CC:</strong> ${escapePrintHtml(input.ccList.join(', '))}` : ''}
         </div>
         <div><strong>2026 © CHANCHAI AKSORNDET. All Rights Reserved.</strong></div>
       </div>

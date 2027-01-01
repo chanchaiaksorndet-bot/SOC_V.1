@@ -217,9 +217,19 @@ export default function AdminReviewPage() {
           glossary,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setBanner({ type: 'error', message: data.error || 'เรียก AI แปลภาษาไม่สำเร็จ' });
+        const baseError = data.error || 'เรียก AI แปลภาษาไม่สำเร็จ';
+        const needsPasscodeHint =
+          res.status === 401 ||
+          res.status === 403 ||
+          /passcode|รหัสผ่าน|unauthorized/i.test(String(baseError));
+        setBanner({
+          type: 'error',
+          message: needsPasscodeHint
+            ? `${baseError} — กรุณากรอกรหัสผ่านสิทธิ์ AI (PASSCODE) ที่มุมล่างซ้ายของ Sidebar หรือพิมพ์คำแปลภาษาอังกฤษเองในช่องด้านขวา`
+            : baseError,
+        });
       } else {
         setApprovedEn(data.translation_draft || approvedEn);
         if (data.suggested_category) setCategory(data.suggested_category as SSHECategory);
@@ -239,7 +249,11 @@ export default function AdminReviewPage() {
   const handleApprove = () => {
     if (!currentCard) return;
     if (!approvedEn.trim()) {
-      setBanner({ type: 'error', message: 'กรุณากรอกหรือตรวจรับรองข้อความรายงานภาษาอังกฤษก่อนอนุมัติ' });
+      setBanner({
+        type: 'error',
+        message:
+          'กรุณากรอกหรือตรวจรับรองข้อความรายงานภาษาอังกฤษก่อนอนุมัติ — กด "แปลใหม่ด้วย Gemini AI" (ใส่ PASSCODE ที่มุมล่างซ้ายก่อน) หรือพิมพ์ข้อความภาษาอังกฤษเองในช่องด้านขวา',
+      });
       return;
     }
     if (negationDropDetected) {
@@ -531,8 +545,8 @@ export default function AdminReviewPage() {
                 </div>
 
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label htmlFor="approved-en" className="text-xs font-semibold text-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="approved-en" className="text-xs font-semibold text-slate-800 whitespace-nowrap">
                       รายงานภาษาอังกฤษสำหรับ SSHE รับรอง
                     </label>
                     {canModify && (
@@ -540,10 +554,10 @@ export default function AdminReviewPage() {
                         type="button"
                         disabled={retranslating}
                         onClick={handleRetranslateWithAi}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#005CA9] hover:underline disabled:opacity-50"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#005CA9] hover:underline disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-[#D95D18]" />
-                        {retranslating ? 'กำลังแปล...' : 'แปลใหม่ด้วย Gemini AI'}
+                        <Sparkles className="w-3.5 h-3.5 text-[#D95D18] shrink-0" />
+                        <span>{retranslating ? 'กำลังแปล...' : 'แปลใหม่ด้วย Gemini AI'}</span>
                       </button>
                     )}
                   </div>

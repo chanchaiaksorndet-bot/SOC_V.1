@@ -142,6 +142,14 @@
     color: #E6EDF7;
   }
 
+  /* Keep floating menus and dialogs fully opaque in Dark Mode so underlying KPI numbers never bleed through */
+  html.dark main [role="menu"],
+  html.dark main [role="dialog"] {
+    background-color: #0D1A2D !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+    backdrop-filter: none !important;
+  }
+
   html.dark main .bg-slate-50,
   html.dark main .bg-slate-50\/70,
   html.dark main .bg-slate-50\/80,
